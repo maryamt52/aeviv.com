@@ -11,6 +11,15 @@
     <h1>AEVIV Live Pose Test</h1>
     <p id="status">Loading MediaPipe…</p>
     <button id="startButton" disabled>Start Camera</button>
+
+    <section class="metrics" aria-live="polite">
+      <div><span>Left knee</span><strong id="leftKnee">—</strong></div>
+      <div><span>Right knee</span><strong id="rightKnee">—</strong></div>
+      <div><span>Left hip</span><strong id="leftHip">—</strong></div>
+      <div><span>Right hip</span><strong id="rightHip">—</strong></div>
+      <div><span>Torso tilt</span><strong id="torsoTilt">—</strong></div>
+    </section>
+
     <section class="stage">
       <video id="video" playsinline muted></video>
       <canvas id="canvas"></canvas>
