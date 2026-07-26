@@ -3,12 +3,19 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AEVIV Live Exercise</title>
+  <title>AEVIV Pose Test</title>
+  <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
   <main>
-    <h1>AEVIV Live Exercise</h1>
-    <p>Squat monitoring prototype setup is connected.</p>
+    <h1>AEVIV Live Pose Test</h1>
+    <p id="status">Loading MediaPipe…</p>
+    <button id="startButton" disabled>Start Camera</button>
+    <section class="stage">
+      <video id="video" playsinline muted></video>
+      <canvas id="canvas"></canvas>
+    </section>
   </main>
+  <script type="module" src="/app.js"></script>
 </body>
 </html>
