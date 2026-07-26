@@ -19,9 +19,10 @@ const torsoTiltEl = document.getElementById("torsoTilt");
 let poseLandmarker;
 let drawingUtils;
 let lastVideoTime = -1;
+let smoothedLandmarks = null;
 
-const ema = {};
-const ALPHA = 0.25;
+const LANDMARK_ALPHA = 0.35;
+const VISIBILITY_THRESHOLD = 0.6;
 
 async function initialisePose() {
   try {
@@ -37,9 +38,9 @@ async function initialisePose() {
       },
       runningMode: "VIDEO",
       numPoses: 1,
-      minPoseDetectionConfidence: 0.6,
-      minPosePresenceConfidence: 0.6,
-      minTrackingConfidence: 0.6
+      minPoseDetectionConfidence: 0.65,
+      minPosePresenceConfidence: 0.65,
+      minTrackingConfidence: 0.65
     });
 
     drawingUtils = new DrawingUtils(ctx);
@@ -92,7 +93,8 @@ function calculateAngle(a, b, c) {
 function midpoint(a, b) {
   return {
     x: (a.x + b.x) / 2,
-    y: (a.y + b.y) / 2
+    y: (a.y + b.y) / 2,
+    z: ((a.z ?? 0) + (b.z ?? 0)) / 2
   };
 }
 
@@ -102,18 +104,40 @@ function calculateTorsoTilt(shoulderMid, hipMid) {
   return Math.abs(Math.atan2(dx, dy) * (180 / Math.PI));
 }
 
-function smoothValue(key, value) {
-  if (value == null || Number.isNaN(value)) return null;
-  ema[key] = ema[key] == null ? value : ALPHA * value + (1 - ALPHA) * ema[key];
-  return ema[key];
+function smoothPose(rawLandmarks) {
+  if (!smoothedLandmarks) {
+    smoothedLandmarks = rawLandmarks.map((point) => ({ ...point }));
+    return smoothedLandmarks;
+  }
+
+  smoothedLandmarks = rawLandmarks.map((point, index) => {
+    const previous = smoothedLandmarks[index] ?? point;
+    return {
+      ...point,
+      x: LANDMARK_ALPHA * point.x + (1 - LANDMARK_ALPHA) * previous.x,
+      y: LANDMARK_ALPHA * point.y + (1 - LANDMARK_ALPHA) * previous.y,
+      z: LANDMARK_ALPHA * (point.z ?? 0) + (1 - LANDMARK_ALPHA) * (previous.z ?? 0),
+      visibility: point.visibility
+    };
+  });
+
+  return smoothedLandmarks;
 }
 
 function formatAngle(value) {
   return value == null ? "—" : `${Math.round(value)}°`;
 }
 
-function hasVisibility(points, threshold = 0.55) {
-  return points.every((point) => (point.visibility ?? 1) >= threshold);
+function hasVisibility(points, threshold = VISIBILITY_THRESHOLD) {
+  return points.every((point) => (point.visibility ?? 0) >= threshold);
+}
+
+function clearMetrics() {
+  leftKneeEl.textContent = "—";
+  rightKneeEl.textContent = "—";
+  leftHipEl.textContent = "—";
+  rightHipEl.textContent = "—";
+  torsoTiltEl.textContent = "—";
 }
 
 function updateAngles(landmarks) {
@@ -126,34 +150,38 @@ function updateAngles(landmarks) {
   const leftAnkle = landmarks[27];
   const rightAnkle = landmarks[28];
 
-  const leftKneeAngle = hasVisibility([leftHip, leftKnee, leftAnkle])
-    ? smoothValue("leftKnee", calculateAngle(leftHip, leftKnee, leftAnkle))
-    : null;
+  const required = [
+    leftShoulder,
+    rightShoulder,
+    leftHip,
+    rightHip,
+    leftKnee,
+    rightKnee,
+    leftAnkle,
+    rightAnkle
+  ];
 
-  const rightKneeAngle = hasVisibility([rightHip, rightKnee, rightAnkle])
-    ? smoothValue("rightKnee", calculateAngle(rightHip, rightKnee, rightAnkle))
-    : null;
+  if (!hasVisibility(required)) {
+    clearMetrics();
+    status.textContent = "Low confidence: show your full body and keep joints visible.";
+    return;
+  }
 
-  const leftHipAngle = hasVisibility([leftShoulder, leftHip, leftKnee])
-    ? smoothValue("leftHip", calculateAngle(leftShoulder, leftHip, leftKnee))
-    : null;
-
-  const rightHipAngle = hasVisibility([rightShoulder, rightHip, rightKnee])
-    ? smoothValue("rightHip", calculateAngle(rightShoulder, rightHip, rightKnee))
-    : null;
-
-  const torsoTilt = hasVisibility([leftShoulder, rightShoulder, leftHip, rightHip])
-    ? smoothValue(
-        "torsoTilt",
-        calculateTorsoTilt(midpoint(leftShoulder, rightShoulder), midpoint(leftHip, rightHip))
-      )
-    : null;
+  const leftKneeAngle = calculateAngle(leftHip, leftKnee, leftAnkle);
+  const rightKneeAngle = calculateAngle(rightHip, rightKnee, rightAnkle);
+  const leftHipAngle = calculateAngle(leftShoulder, leftHip, leftKnee);
+  const rightHipAngle = calculateAngle(rightShoulder, rightHip, rightKnee);
+  const torsoTilt = calculateTorsoTilt(
+    midpoint(leftShoulder, rightShoulder),
+    midpoint(leftHip, rightHip)
+  );
 
   leftKneeEl.textContent = formatAngle(leftKneeAngle);
   rightKneeEl.textContent = formatAngle(rightKneeAngle);
   leftHipEl.textContent = formatAngle(leftHipAngle);
   rightHipEl.textContent = formatAngle(rightHipAngle);
   torsoTiltEl.textContent = formatAngle(torsoTilt);
+  status.textContent = "Tracking stable. Smoothing and confidence gating active.";
 }
 
 function predict() {
@@ -173,17 +201,23 @@ function predict() {
     ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
     ctx.restore();
 
-    const landmarks = result.landmarks?.[0];
+    const rawLandmarks = result.landmarks?.[0];
 
-    if (landmarks) {
-      const mirrored = landmarks.map((point) => ({ ...point, x: 1 - point.x }));
+    if (rawLandmarks) {
+      const stableLandmarks = smoothPose(rawLandmarks);
+      const mirrored = stableLandmarks.map((point) => ({ ...point, x: 1 - point.x }));
+
       drawingUtils.drawConnectors(mirrored, PoseLandmarker.POSE_CONNECTIONS, {
         lineWidth: 4
       });
       drawingUtils.drawLandmarks(mirrored, {
         radius: 3
       });
-      updateAngles(landmarks);
+
+      updateAngles(stableLandmarks);
+    } else {
+      clearMetrics();
+      status.textContent = "No body detected.";
     }
   }
 
