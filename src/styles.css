@@ -1,0 +1,277 @@
+:root {
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: #f8f2df;
+  background: #06182b;
+  font-synthesis: none;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+  background:
+    radial-gradient(circle at 85% 10%, rgba(13, 111, 118, 0.25), transparent 32rem),
+    linear-gradient(155deg, #06182b 0%, #09233b 100%);
+}
+
+button { font: inherit; }
+
+.app-shell {
+  width: min(100%, 860px);
+  min-height: 100vh;
+  margin: 0 auto;
+  padding: max(24px, env(safe-area-inset-top)) 20px max(28px, env(safe-area-inset-bottom));
+}
+
+header { margin: 18px 0 24px; }
+
+.eyebrow {
+  color: #d6b86d;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.18em;
+}
+
+h1 {
+  margin: 8px 0 10px;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(2rem, 7vw, 3.5rem);
+  font-weight: 500;
+  letter-spacing: -0.03em;
+}
+
+header p {
+  max-width: 570px;
+  margin: 0;
+  color: #b9c4cc;
+  line-height: 1.55;
+}
+
+.camera-card {
+  overflow: hidden;
+  border: 1px solid rgba(214, 184, 109, 0.38);
+  border-radius: 24px;
+  background: rgba(7, 28, 48, 0.82);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.3);
+}
+
+.camera-stage {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  background: #020a11;
+}
+
+video, canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scaleX(-1);
+}
+
+canvas { pointer-events: none; }
+
+.camera-placeholder {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  gap: 10px;
+  color: #71818e;
+  text-align: center;
+}
+
+.camera-icon { font-size: 3rem; color: #d6b86d; }
+
+.status-strip {
+  position: absolute;
+  z-index: 2;
+  right: 12px;
+  bottom: 12px;
+  left: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  border-radius: 999px;
+  background: rgba(2, 10, 17, 0.76);
+  backdrop-filter: blur(12px);
+  font-size: 0.78rem;
+}
+
+.status-strip strong {
+  margin-left: auto;
+  color: #d6b86d;
+  font-variant-numeric: tabular-nums;
+}
+
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #687681;
+}
+
+.status-dot.running {
+  background: #55c7a5;
+  box-shadow: 0 0 0 4px rgba(85, 199, 165, 0.15);
+}
+
+.status-dot.error { background: #f18484; }
+.controls { padding: 18px; }
+
+button {
+  width: 100%;
+  min-height: 52px;
+  border: 0;
+  border-radius: 14px;
+  color: #071729;
+  background: #d6b86d;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+button:hover { background: #e2c77e; }
+button:disabled { cursor: wait; opacity: 0.65; }
+button.secondary { color: #f8f2df; background: #12344c; }
+
+.error-message {
+  margin: 16px 18px 0;
+  padding: 12px 14px;
+  border: 1px solid rgba(241, 132, 132, 0.35);
+  border-radius: 12px;
+  color: #ffd2d2;
+  background: rgba(115, 34, 43, 0.25);
+}
+
+.privacy-note {
+  margin: 16px 0 0;
+  color: #81909b;
+  font-size: 0.8rem;
+  text-align: center;
+}
+
+.axis-harness {
+  margin-top: 20px;
+  padding: 20px;
+  border: 1px solid rgba(214, 184, 109, 0.25);
+  border-radius: 20px;
+  background: rgba(7, 28, 48, 0.72);
+}
+
+.debug-panel {
+  margin-top: 20px;
+  padding: 20px;
+  border: 1px solid rgba(85, 199, 165, 0.28);
+  border-radius: 20px;
+  background: rgba(7, 28, 48, 0.72);
+}
+
+.metric-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 18px;
+}
+
+.debug-metric {
+  padding: 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.debug-metric span { display: block; color: #81909b; font-size: 0.7rem; }
+.debug-metric strong { display: block; margin-top: 4px; font-size: 0.9rem; }
+.debug-cue { min-height: 48px; margin: 14px 0 0; padding: 12px; border-radius: 12px; background: #102d43; }
+.debug-cue.active { color: #06182b; background: #d6b86d; font-weight: 800; }
+
+.axis-heading {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+h2 {
+  margin: 6px 0 0;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 1.55rem;
+  font-weight: 500;
+}
+
+select {
+  min-height: 42px;
+  padding: 0 12px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 10px;
+  color: #f8f2df;
+  background: #0b2a42;
+}
+
+.probe-steps {
+  padding-left: 22px;
+  color: #b9c4cc;
+  line-height: 1.6;
+}
+
+.axis-harness > button { margin: 4px 0 16px; }
+
+.axis-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.axis-table {
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+}
+
+.axis-table h3 {
+  margin: 0;
+  padding: 12px;
+  color: #d6b86d;
+  background: rgba(255, 255, 255, 0.04);
+  font-size: 0.82rem;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+th, td {
+  padding: 9px 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  text-align: right;
+}
+
+th:first-child { text-align: left; }
+td { color: #dbe4e9; }
+td.positive { color: #55c7a5; }
+td.negative { color: #f1a484; }
+
+.mirror-warning {
+  margin: 14px 0 0;
+  color: #81909b;
+  font-size: 0.78rem;
+}
+
+@media (orientation: landscape) and (max-height: 620px) {
+  .app-shell { width: min(100%, 680px); padding-top: 12px; }
+  header { display: none; }
+}
+
+@media (max-width: 620px) {
+  .axis-heading { align-items: stretch; flex-direction: column; }
+  .axis-grid { grid-template-columns: 1fr; }
+  .metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
