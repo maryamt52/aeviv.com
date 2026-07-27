@@ -114,6 +114,7 @@ export default function App() {
           return;
         }
         if (message.type === 'error') {
+          stop();
           setError(message.message);
           setAppState('error');
           return;
