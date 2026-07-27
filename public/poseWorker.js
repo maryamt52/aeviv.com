@@ -1,13 +1,17 @@
 /* MediaPipe must run in a classic worker on mobile Safari.
  * The bundled ES-module worker can fail with "ModuleFactory not set".
  */
-/* global importScripts, vision, self */
+/* global importScripts, self */
 
+// The package publishes CommonJS and ESM bundles only. A classic worker can load
+// the CommonJS bundle safely when its two expected globals are provided.
+var module = { exports: {} };
+var exports = module.exports;
 importScripts(
-  'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.35/vision_bundle.js',
+  'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.35/vision_bundle.cjs',
 );
 
-const { FilesetResolver, PoseLandmarker } = vision;
+const { FilesetResolver, PoseLandmarker } = module.exports;
 const WASM_ROOT =
   'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.35/wasm';
 const MODEL_URL =
