@@ -18,7 +18,7 @@ let initialization: Promise<void> | null = null;
 let lastTimestamp = -1;
 
 async function createLandmarker(delegate: 'GPU' | 'CPU'): Promise<PoseLandmarker> {
-  const vision = await FilesetResolver.forVisionTasks(WASM_ROOT);
+  const vision = await FilesetResolver.forVisionTasks(WASM_ROOT, true);
   return PoseLandmarker.createFromOptions(vision, {
     baseOptions: { modelAssetPath: MODEL_URL, delegate },
     runningMode: 'VIDEO',
