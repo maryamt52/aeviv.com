@@ -33,3 +33,26 @@ export function drawUnfilteredSkeleton(
     radius: 3,
   });
 }
+
+export function drawSkeletonComparison(
+  canvas: HTMLCanvasElement,
+  video: HTMLVideoElement,
+  raw: NormalizedLandmark[],
+  filtered: NormalizedLandmark[],
+): void {
+  drawUnfilteredSkeleton(canvas, video, raw);
+  if (filtered.length === 0) return;
+  const context = canvas.getContext('2d');
+  if (!context) return;
+  const drawing = new DrawingUtils(context);
+  drawing.drawConnectors(filtered, PoseLandmarker.POSE_CONNECTIONS, {
+    color: '#55c7a5',
+    lineWidth: 4,
+  });
+  drawing.drawLandmarks(filtered, {
+    color: '#f8f2df',
+    fillColor: '#55c7a5',
+    lineWidth: 1,
+    radius: 2,
+  });
+}

@@ -8,9 +8,21 @@ import {
 import { CameraError, startCamera, stopCamera } from './movement/runtime/camera';
 import { startFrameLoop } from './movement/runtime/loop';
 import type { PoseWorkerMessage } from './movement/runtime/types';
-import { drawUnfilteredSkeleton } from './movement/ui/drawSkeleton';
+import { drawSkeletonComparison } from './movement/ui/drawSkeleton';
+import { createSmoothingBanks } from './movement/signal/smoother';
+import { DataQualityTracker, gateLandmarks } from './movement/signal/confidence';
+import { computeBodyScale } from './movement/signal/scale';
+import { computeMetrics } from './movement/engine/metrics';
+import { Calibrator, type CalibrationResult } from './movement/engine/calibration';
+import { validateView } from './movement/engine/viewValidator';
+import { SquatPhaseMachine } from './movement/engine/phaseMachine';
+import { RuleEngine } from './movement/engine/ruleEngine';
+import { squat } from './movement/exercises/squat';
+import type { View } from './movement/exercises/schema';
 
 type AppState = 'idle' | 'starting' | 'running' | 'error';
+const DEBUG_ENABLED =
+  import.meta.env.DEV || new URLSearchParams(window.location.search).has('debug');
 
 export default function App() {
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -21,6 +33,15 @@ export default function App() {
   const fpsWindowRef = useRef<number[]>([]);
   const probeIndexRef = useRef(0);
   const probeBaselineRef = useRef<AxisProbeSnapshot | undefined>(undefined);
+  const banksRef = useRef(createSmoothingBanks());
+  const qualityRef = useRef(new DataQualityTracker());
+  const calibratorRef = useRef(new Calibrator(squat.calibration.durationMs));
+  const calibrationRef = useRef<CalibrationResult | undefined>(undefined);
+  const phaseRef = useRef(new SquatPhaseMachine());
+  const rulesRef = useRef(new RuleEngine());
+  const previousMetricsRef = useRef<Record<string, number> | undefined>(undefined);
+  const previousTimestampRef = useRef<number | undefined>(undefined);
+  const selectedViewRef = useRef<Exclude<View, 'either'>>('lateral');
 
   const [appState, setAppState] = useState<AppState>('idle');
   const [modelState, setModelState] = useState('Model waiting');
@@ -29,6 +50,12 @@ export default function App() {
   const [probeIndex, setProbeIndex] = useState(0);
   const [probeBaseline, setProbeBaseline] = useState<AxisProbeSnapshot>();
   const [probeReading, setProbeReading] = useState<ReturnType<typeof readAxisProbe>>(null);
+  const [selectedView, setSelectedView] = useState<Exclude<View, 'either'>>('lateral');
+  const [debug, setDebug] = useState({
+    calibrated: false, confidence: 0, usable: false, viewScore: 0,
+    viewValid: false, phase: 'standing', reps: 0, cue: '',
+    kneeFlexion: 0, torsoLean: 0, usableFraction: 0,
+  });
 
   const stop = useCallback(() => {
     stopLoopRef.current?.();
@@ -44,6 +71,16 @@ export default function App() {
     setFps(0);
     setModelState('Model waiting');
     probeBaselineRef.current = undefined;
+    banksRef.current.rulesImage.reset();
+    banksRef.current.rulesWorld.reset();
+    banksRef.current.phaseWorld.reset();
+    qualityRef.current.reset();
+    calibratorRef.current.reset();
+    calibrationRef.current = undefined;
+    phaseRef.current.reset();
+    rulesRef.current.reset();
+    previousMetricsRef.current = undefined;
+    previousTimestampRef.current = undefined;
     setProbeBaseline(undefined);
     setProbeReading(null);
     setAppState('idle');
@@ -82,7 +119,82 @@ export default function App() {
           return;
         }
 
-        drawUnfilteredSkeleton(canvas, video, message.landmarks);
+        const confidence = gateLandmarks(
+          message.landmarks,
+          message.worldLandmarks,
+          squat.requiredLandmarks,
+        );
+        qualityRef.current.add(confidence.usable);
+        const image = banksRef.current.rulesImage.filter(message.landmarks, message.timestamp);
+        const world = banksRef.current.rulesWorld.filter(message.worldLandmarks, message.timestamp);
+        const phaseWorld = banksRef.current.phaseWorld.filter(
+          message.worldLandmarks,
+          message.timestamp,
+        );
+        drawSkeletonComparison(canvas, video, message.landmarks, image);
+
+        if (confidence.usable && world.length === 33 && phaseWorld.length === 33) {
+          const scale = calibrationRef.current?.scale ?? computeBodyScale(world);
+          const dt = previousTimestampRef.current === undefined
+            ? undefined
+            : (message.timestamp - previousTimestampRef.current) / 1000;
+          const metrics = computeMetrics(squat.metrics, {
+            world,
+            scale,
+            baseline: calibrationRef.current?.metrics,
+            previous: previousMetricsRef.current,
+            dtSeconds: dt,
+          });
+          const phaseMetrics = computeMetrics(squat.metrics, {
+            world: phaseWorld,
+            scale,
+            baseline: calibrationRef.current?.metrics,
+            previous: previousMetricsRef.current,
+            dtSeconds: dt,
+          });
+          const view = validateView(image, selectedViewRef.current);
+
+          if (!calibrationRef.current && view.valid) {
+            calibrationRef.current = calibratorRef.current.add(
+              { timestamp: message.timestamp, metrics, scale },
+              confidence.usable,
+            ) ?? undefined;
+          }
+
+          const phase = calibrationRef.current
+            ? phaseRef.current.update(
+              phaseMetrics.kneeFlexion,
+              phaseMetrics.descentVelocity,
+              message.timestamp,
+            )
+            : { phase: 'standing' as const, repCount: 0, repCompleted: false };
+          const triggers = calibrationRef.current
+            ? rulesRef.current.evaluate(
+              squat.rules,
+              metrics,
+              calibrationRef.current.metrics,
+              phase.phase,
+              selectedViewRef.current,
+              confidence.usable && view.valid,
+            )
+            : [];
+
+          previousMetricsRef.current = phaseMetrics;
+          previousTimestampRef.current = message.timestamp;
+          setDebug({
+            calibrated: Boolean(calibrationRef.current),
+            confidence: confidence.minimum,
+            usable: confidence.usable,
+            viewScore: view.score,
+            viewValid: view.valid,
+            phase: phase.phase,
+            reps: phase.repCount,
+            cue: triggers[0]?.rule.cue ?? view.instruction ?? '',
+            kneeFlexion: metrics.kneeFlexion,
+            torsoLean: metrics.torsoLean,
+            usableFraction: qualityRef.current.usableFraction,
+          });
+        }
         setProbeReading(
           readAxisProbe(
             probeIndexRef.current,
@@ -152,7 +264,7 @@ export default function App() {
         </div>
       </section>
 
-      <section className="axis-harness" aria-label="Axis convention scratch harness">
+      {DEBUG_ENABLED && <section className="axis-harness" aria-label="Axis convention scratch harness">
         <div className="axis-heading">
           <div>
             <span className="eyebrow">STEP 2 · SCRATCH HARNESS</span>
@@ -214,11 +326,54 @@ export default function App() {
         <p className="mirror-warning">
           Preview is mirrored. Judge physical movement from the numbers, not screen direction.
         </p>
-      </section>
+      </section>}
+
+      {DEBUG_ENABLED && <section className="debug-panel" aria-label="Movement engine debug panel">
+        <div className="axis-heading">
+          <div>
+            <span className="eyebrow">STEPS 3–9 · DEBUG</span>
+            <h2>Filtered movement engine</h2>
+          </div>
+          <select
+            value={selectedView}
+            onChange={(event) => {
+              const view = event.target.value as Exclude<View, 'either'>;
+              selectedViewRef.current = view;
+              setSelectedView(view);
+              calibratorRef.current.reset();
+              calibrationRef.current = undefined;
+              phaseRef.current.reset();
+              rulesRef.current.reset();
+            }}
+            aria-label="Assessment camera view"
+          >
+            <option value="lateral">Lateral pass</option>
+            <option value="anterior">Anterior pass</option>
+          </select>
+        </div>
+        <div className="metric-grid">
+          <DebugMetric label="Calibration" value={debug.calibrated ? 'ready' : 'hold still'} />
+          <DebugMetric label="Confidence" value={debug.confidence.toFixed(2)} />
+          <DebugMetric label="View score" value={`${debug.viewScore.toFixed(2)} · ${debug.viewValid ? 'valid' : 'invalid'}`} />
+          <DebugMetric label="Usable frames" value={`${Math.round(debug.usableFraction * 100)}%`} />
+          <DebugMetric label="Phase" value={debug.phase} />
+          <DebugMetric label="Reps" value={String(debug.reps)} />
+          <DebugMetric label="Knee flexion" value={debug.kneeFlexion.toFixed(1)} />
+          <DebugMetric label="Torso lean" value={debug.torsoLean.toFixed(1)} />
+        </div>
+        <p className={`debug-cue ${debug.cue ? 'active' : ''}`}>
+          {debug.cue || (debug.usable ? 'No active fault' : 'Step back — required landmarks are not visible.')}
+        </p>
+        <p className="mirror-warning">Gold = raw landmarks · green = filtered landmarks.</p>
+      </section>}
 
       <p className="privacy-note">Video stays on this device. No frames are uploaded.</p>
     </main>
   );
+}
+
+function DebugMetric({ label, value }: { label: string; value: string }) {
+  return <div className="debug-metric"><span>{label}</span><strong>{value}</strong></div>;
 }
 
 function AxisTable({
