@@ -97,10 +97,9 @@ export default function App() {
 
     try {
       streamRef.current = await startCamera(video);
-      const worker = new Worker(
-        new URL('./movement/runtime/poseWorker.ts', import.meta.url),
-        { type: 'module' },
-      );
+      // MediaPipe's Emscripten runtime is not reliable inside a bundled module
+      // worker on mobile Safari. The classic worker loads the UMD bundle directly.
+      const worker = new Worker('/poseWorker.js');
       workerRef.current = worker;
 
       worker.addEventListener('message', (event: MessageEvent<PoseWorkerMessage>) => {
