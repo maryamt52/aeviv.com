@@ -3,8 +3,8 @@
  */
 /* global importScripts, self */
 
-// The package publishes CommonJS and ESM bundles only. A classic worker can load
-// the CommonJS bundle safely when its two expected globals are provided.
+// The package only publishes CommonJS and ESM entry points. Temporarily expose
+// the CommonJS globals so the bundle can load in a classic worker.
 var module = { exports: {} };
 var exports = module.exports;
 importScripts(
@@ -12,6 +12,13 @@ importScripts(
 );
 
 const { FilesetResolver, PoseLandmarker } = module.exports;
+
+// Critical: the non-module WASM loader checks for CommonJS globals. If these
+// remain objects, it writes its factory into module.exports instead of exposing
+// self.ModuleFactory, and MediaPipe fails with "ModuleFactory not set".
+module = undefined;
+exports = undefined;
+
 const WASM_ROOT =
   'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.35/wasm';
 const MODEL_URL =
