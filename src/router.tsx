@@ -32,10 +32,21 @@ function NotFoundPage() {
   );
 }
 
+function EmailVerificationBanner() {
+  const { user } = useAuth();
+  if (!user || user.emailVerified) return null;
+  return (
+    <div className="email-verification-banner" role="status">
+      Please verify your email address. Check your inbox for a verification link.
+    </div>
+  );
+}
+
 export function AppRouter() {
   return (
     <>
       <NavBar />
+      <EmailVerificationBanner />
       <Routes>
         <Route path="/" element={<RootRedirect />} />
         <Route path="/login" element={<LoginPage />} />

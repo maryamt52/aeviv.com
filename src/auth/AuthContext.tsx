@@ -8,6 +8,7 @@ export interface AuthUser {
   email: string;
   fullName: string;
   role: Role;
+  emailVerified: boolean;
 }
 
 interface AuthState {
@@ -15,13 +16,12 @@ interface AuthState {
   status: 'loading' | 'authenticated' | 'unauthenticated';
   login: (email: string, password: string) => Promise<void>;
   signup: (input: {
-    email: string;
+    inviteToken: string;
     password: string;
     fullName: string;
-    role: 'client' | 'coach';
     termsAccepted: boolean;
     privacyConsent: boolean;
-  }) => Promise<void>;
+  }) => Promise<{ devVerificationUrl?: string }>;
   logout: () => Promise<void>;
 }
 
@@ -60,19 +60,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signup = useCallback(
     async (input: {
-      email: string;
+      inviteToken: string;
       password: string;
       fullName: string;
-      role: 'client' | 'coach';
       termsAccepted: boolean;
       privacyConsent: boolean;
     }) => {
-      const res = await api<{ user: AuthUser }>('/api/auth/signup', {
+      const res = await api<{ user: AuthUser; devVerificationUrl?: string }>('/api/auth/signup', {
         method: 'POST',
         body: JSON.stringify(input),
       });
       setUser(res.user);
       setStatus('authenticated');
+      return { devVerificationUrl: res.devVerificationUrl };
     },
     [],
   );

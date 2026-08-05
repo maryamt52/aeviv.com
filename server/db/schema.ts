@@ -109,6 +109,37 @@ export const coachClientRelationships = sqliteTable(
   }),
 );
 
+/**
+ * The app is invite-only for both roles — there is no open public signup.
+ * A coach creates a 'client' invitation from their dashboard. A 'coach'
+ * invitation can only be created by presenting the COACH_INVITE_CODE
+ * secret (see server/routes/invitations.ts) — there's no admin UI yet, so
+ * this is the bootstrap mechanism until one exists. Signup consumes a
+ * still-pending, unexpired invitation and takes its email/role verbatim —
+ * the signer never gets to pick their own role.
+ */
+export const invitations = sqliteTable(
+  'invitations',
+  {
+    id: text('id').primaryKey(),
+    email: text('email').notNull(),
+    role: text('role', { enum: ['client', 'coach'] }).notNull(),
+    tokenHash: text('token_hash').notNull(),
+    invitedByUserId: text('invited_by_user_id').references(() => users.id), // null for the coach-invite-code bootstrap path
+    status: text('status', { enum: ['pending', 'accepted', 'revoked', 'expired'] })
+      .notNull()
+      .default('pending'),
+    createdAt: text('created_at').notNull(),
+    expiresAt: text('expires_at').notNull(),
+    acceptedAt: text('accepted_at'),
+    acceptedUserId: text('accepted_user_id').references(() => users.id),
+  },
+  (table) => ({
+    tokenHashIdx: index('invitations_token_hash_idx').on(table.tokenHash),
+    invitedByIdx: index('invitations_invited_by_idx').on(table.invitedByUserId),
+  }),
+);
+
 // Leads are prospective clients who have not yet created an account.
 export const leads = sqliteTable('leads', {
   id: text('id').primaryKey(),

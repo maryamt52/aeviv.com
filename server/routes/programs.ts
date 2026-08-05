@@ -11,6 +11,7 @@ import {
   auditLogs,
 } from '../db/schema';
 import { requireAuth, requireRole, type AuthedUser } from '../auth/middleware';
+import { validationErrorResponse } from '../lib/validation';
 import type { Env } from '../types';
 
 const programsRoute = new Hono<{ Bindings: Env; Variables: { user: AuthedUser } }>();
@@ -40,7 +41,7 @@ const createProgramSchema = z.object({
 programsRoute.post('/', async (c) => {
   const body = await c.req.json().catch(() => null);
   const parsed = createProgramSchema.safeParse(body);
-  if (!parsed.success) return c.json({ error: 'Invalid input.' }, 400);
+  if (!parsed.success) return validationErrorResponse(c, parsed.error);
 
   const db = getDb(c.env);
   const coachId = c.get('user').id;
@@ -105,9 +106,7 @@ const scheduleWorkoutSchema = z.object({
 programsRoute.post('/:programId/workouts', async (c) => {
   const body = await c.req.json().catch(() => null);
   const parsed = scheduleWorkoutSchema.safeParse(body);
-  if (!parsed.success) {
-    return c.json({ error: 'Invalid input.', issues: parsed.error.flatten() }, 400);
-  }
+  if (!parsed.success) return validationErrorResponse(c, parsed.error);
 
   const db = getDb(c.env);
   const coachId = c.get('user').id;

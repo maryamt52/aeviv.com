@@ -1,8 +1,18 @@
 import { Hono } from 'hono';
 import { setCookie, deleteCookie, getCookie } from 'hono/cookie';
-import { eq } from 'drizzle-orm';
+import { eq, and } from 'drizzle-orm';
 import { getDb } from '../db/client';
-import { users, roles, sessions, auditLogs, coachProfiles, clientProfiles } from '../db/schema';
+import {
+  users,
+  roles,
+  sessions,
+  auditLogs,
+  coachProfiles,
+  clientProfiles,
+  invitations,
+  coachClientRelationships,
+  emailVerificationTokens,
+} from '../db/schema';
 import { hashPassword, verifyPassword } from '../auth/password';
 import {
   generateSessionToken,
@@ -10,9 +20,16 @@ import {
   SESSION_COOKIE_NAME,
   hashIp,
 } from '../auth/session';
+import {
+  generateToken as generateInviteToken,
+  hashToken,
+  isExpired,
+  EMAIL_VERIFICATION_TTL_MS,
+} from '../auth/invitations';
 import { signupSchema, loginSchema } from '../auth/validation';
 import { requireAuth, type AuthedUser } from '../auth/middleware';
 import { rateLimit } from '../middleware/rateLimit';
+import { validationErrorResponse } from '../lib/validation';
 import type { Env } from '../types';
 
 const auth = new Hono<{ Bindings: Env; Variables: { user: AuthedUser } }>();
@@ -37,20 +54,33 @@ async function recordAudit(
 auth.post('/signup', rateLimit({ windowMs: 60_000, max: 10, keyPrefix: 'signup' }), async (c) => {
   const body = await c.req.json().catch(() => null);
   const parsed = signupSchema.safeParse(body);
-  if (!parsed.success) {
-    return c.json({ error: 'Invalid input.', issues: parsed.error.flatten() }, 400);
-  }
+  if (!parsed.success) return validationErrorResponse(c, parsed.error);
   const input = parsed.data;
   const db = getDb(c.env);
 
-  const [existing] = await db.select({ id: users.id }).from(users).where(eq(users.email, input.email)).limit(1);
+  // The invitation, not the signer, decides the email and role. This is the
+  // entire enforcement point for "invite-only, no self-chosen role."
+  const inviteTokenHash = await hashToken(input.inviteToken);
+  const [invitation] = await db
+    .select()
+    .from(invitations)
+    .where(and(eq(invitations.tokenHash, inviteTokenHash), eq(invitations.status, 'pending')))
+    .limit(1);
+
+  if (!invitation || isExpired(invitation.expiresAt)) {
+    return c.json({ error: 'This invitation link is invalid or has expired. Ask your coach for a new one.' }, 410);
+  }
+
+  const [existing] = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(eq(users.email, invitation.email))
+    .limit(1);
   if (existing) {
-    // Same generic message as an invalid login would eventually give — avoids
-    // leaking which emails are registered.
     return c.json({ error: 'Unable to create account with those details.' }, 409);
   }
 
-  const [role] = await db.select().from(roles).where(eq(roles.name, input.role)).limit(1);
+  const [role] = await db.select().from(roles).where(eq(roles.name, invitation.role)).limit(1);
   if (!role) {
     return c.json({ error: 'Server misconfiguration: role not seeded.' }, 500);
   }
@@ -61,7 +91,7 @@ auth.post('/signup', rateLimit({ windowMs: 60_000, max: 10, keyPrefix: 'signup' 
 
   await db.insert(users).values({
     id: userId,
-    email: input.email,
+    email: invitation.email,
     passwordHash,
     fullName: input.fullName,
     roleId: role.id,
@@ -72,16 +102,50 @@ auth.post('/signup', rateLimit({ windowMs: 60_000, max: 10, keyPrefix: 'signup' 
     updatedAt: now,
   });
 
-  if (input.role === 'coach') {
+  if (invitation.role === 'coach') {
     await db.insert(coachProfiles).values({ userId, createdAt: now, updatedAt: now });
   } else {
     await db.insert(clientProfiles).values({ userId, timezone: 'UTC', createdAt: now, updatedAt: now });
+    // A client invited by a specific coach is attached to that coach
+    // immediately — no separate "add by email" step needed for invited clients.
+    if (invitation.invitedByUserId) {
+      await db.insert(coachClientRelationships).values({
+        id: crypto.randomUUID(),
+        coachId: invitation.invitedByUserId,
+        clientId: userId,
+        status: 'active',
+        startedAt: now,
+      });
+    }
   }
 
-  const token = generateSessionToken();
+  await db
+    .update(invitations)
+    .set({ status: 'accepted', acceptedAt: now, acceptedUserId: userId })
+    .where(eq(invitations.id, invitation.id));
+
+  // Email verification: the token/endpoint are real, but there is no email
+  // provider wired up yet (Milestone 8), so nothing actually gets sent. In
+  // development only, the raw verification link comes back in this response
+  // so the flow can be tested end-to-end — never in preview/production,
+  // where a link with no delivery mechanism would just be a dead end.
+  const verificationToken = generateInviteToken();
+  await db.insert(emailVerificationTokens).values({
+    id: crypto.randomUUID(),
+    userId,
+    tokenHash: await hashToken(verificationToken),
+    expiresAt: new Date(Date.now() + EMAIL_VERIFICATION_TTL_MS).toISOString(),
+    createdAt: now,
+  });
+  const devVerificationUrl =
+    c.env.APP_ENV === 'development'
+      ? new URL(`/api/auth/verify-email?token=${verificationToken}`, c.req.url).toString()
+      : undefined;
+
+  const sessionToken = generateSessionToken();
   const ip = c.req.header('cf-connecting-ip');
   await db.insert(sessions).values({
-    id: token,
+    id: sessionToken,
     userId,
     expiresAt: sessionExpiryFromNow().toISOString(),
     createdAt: now,
@@ -89,9 +153,9 @@ auth.post('/signup', rateLimit({ windowMs: 60_000, max: 10, keyPrefix: 'signup' 
     ipHash: ip ? await hashIp(ip, c.env.SESSION_SECRET) : null,
   });
 
-  await recordAudit(db, 'auth.signup', userId, { role: input.role });
+  await recordAudit(db, 'auth.signup', userId, { role: invitation.role, invitationId: invitation.id });
 
-  setCookie(c, SESSION_COOKIE_NAME, token, {
+  setCookie(c, SESSION_COOKIE_NAME, sessionToken, {
     path: '/',
     httpOnly: true,
     sameSite: 'Lax',
@@ -100,17 +164,43 @@ auth.post('/signup', rateLimit({ windowMs: 60_000, max: 10, keyPrefix: 'signup' 
   });
 
   return c.json(
-    { user: { id: userId, email: input.email, fullName: input.fullName, role: input.role } },
+    {
+      user: { id: userId, email: invitation.email, fullName: input.fullName, role: invitation.role },
+      emailVerificationRequired: true,
+      devVerificationUrl,
+    },
     201,
   );
+});
+
+auth.get('/verify-email', async (c) => {
+  const token = c.req.query('token');
+  if (!token) return c.json({ error: 'Missing verification token.' }, 400);
+
+  const db = getDb(c.env);
+  const tokenHash = await hashToken(token);
+  const [row] = await db
+    .select()
+    .from(emailVerificationTokens)
+    .where(eq(emailVerificationTokens.tokenHash, tokenHash))
+    .limit(1);
+
+  if (!row || row.consumedAt || isExpired(row.expiresAt)) {
+    return c.json({ error: 'This verification link is invalid or has expired.' }, 410);
+  }
+
+  const now = new Date().toISOString();
+  await db.update(emailVerificationTokens).set({ consumedAt: now }).where(eq(emailVerificationTokens.id, row.id));
+  await db.update(users).set({ emailVerifiedAt: now, updatedAt: now }).where(eq(users.id, row.userId));
+  await recordAudit(db, 'auth.email_verified', row.userId);
+
+  return c.json({ ok: true });
 });
 
 auth.post('/login', rateLimit({ windowMs: 60_000, max: 20, keyPrefix: 'login' }), async (c) => {
   const body = await c.req.json().catch(() => null);
   const parsed = loginSchema.safeParse(body);
-  if (!parsed.success) {
-    return c.json({ error: 'Invalid input.' }, 400);
-  }
+  if (!parsed.success) return validationErrorResponse(c, parsed.error);
   const { email, password } = parsed.data;
   const db = getDb(c.env);
 

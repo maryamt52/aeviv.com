@@ -4,3 +4,9 @@
 # validated by DB lookup, so they stay revocable). Any random string works
 # for local dev, e.g.: openssl rand -hex 32
 SESSION_SECRET=replace-with-a-random-local-only-value
+
+# Shared secret required to create a 'coach' invitation (there's no admin UI
+# yet, so this gates coach-role signup — see server/routes/invitations.ts).
+# Give this value directly to anyone you want to onboard as a coach; never
+# publish it. Any random string works for local dev, e.g.: openssl rand -hex 16
+COACH_INVITE_CODE=replace-with-a-random-local-only-value

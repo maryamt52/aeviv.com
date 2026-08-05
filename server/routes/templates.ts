@@ -13,6 +13,7 @@ import {
   auditLogs,
 } from '../db/schema';
 import { requireAuth, requireRole, type AuthedUser } from '../auth/middleware';
+import { validationErrorResponse } from '../lib/validation';
 import type { Env } from '../types';
 
 const templatesRoute = new Hono<{ Bindings: Env; Variables: { user: AuthedUser } }>();
@@ -50,7 +51,7 @@ async function assertExercisesExist(db: ReturnType<typeof getDb>, ids: string[])
 templatesRoute.post('/', async (c) => {
   const body = await c.req.json().catch(() => null);
   const parsed = createTemplateSchema.safeParse(body);
-  if (!parsed.success) return c.json({ error: 'Invalid input.', issues: parsed.error.flatten() }, 400);
+  if (!parsed.success) return validationErrorResponse(c, parsed.error);
 
   const db = getDb(c.env);
   const coachId = c.get('user').id;
@@ -148,7 +149,7 @@ const assignSchema = z.object({
 templatesRoute.post('/:id/assign', async (c) => {
   const body = await c.req.json().catch(() => null);
   const parsed = assignSchema.safeParse(body);
-  if (!parsed.success) return c.json({ error: 'Invalid input.', issues: parsed.error.flatten() }, 400);
+  if (!parsed.success) return validationErrorResponse(c, parsed.error);
 
   const db = getDb(c.env);
   const coachId = c.get('user').id;

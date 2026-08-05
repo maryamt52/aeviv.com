@@ -11,6 +11,7 @@ export interface AuthedUser {
   email: string;
   fullName: string;
   role: 'client' | 'coach' | 'admin';
+  emailVerified: boolean;
 }
 
 type AuthedVariables = { user: AuthedUser };
@@ -38,6 +39,7 @@ export async function requireAuth(
       fullName: users.fullName,
       roleName: roles.name,
       deletedAt: users.deletedAt,
+      emailVerifiedAt: users.emailVerifiedAt,
     })
     .from(sessions)
     .innerJoin(users, eq(sessions.userId, users.id))
@@ -54,6 +56,7 @@ export async function requireAuth(
     email: row.email,
     fullName: row.fullName,
     role: row.roleName,
+    emailVerified: row.emailVerifiedAt !== null,
   });
   return next();
 }

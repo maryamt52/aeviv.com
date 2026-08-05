@@ -4,6 +4,7 @@ import { eq, and } from 'drizzle-orm';
 import { getDb } from '../db/client';
 import { coachClientRelationships, users, roles, auditLogs } from '../db/schema';
 import { requireAuth, requireRole, type AuthedUser } from '../auth/middleware';
+import { validationErrorResponse } from '../lib/validation';
 import type { Env } from '../types';
 
 const coach = new Hono<{ Bindings: Env; Variables: { user: AuthedUser } }>();
@@ -44,7 +45,7 @@ const attachClientSchema = z.object({
 coach.post('/clients', async (c) => {
   const body = await c.req.json().catch(() => null);
   const parsed = attachClientSchema.safeParse(body);
-  if (!parsed.success) return c.json({ error: 'Invalid input.' }, 400);
+  if (!parsed.success) return validationErrorResponse(c, parsed.error);
 
   const db = getDb(c.env);
   const coachId = c.get('user').id;

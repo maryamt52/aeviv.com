@@ -3,18 +3,21 @@ import { signupSchema, loginSchema } from './validation';
 
 describe('signupSchema', () => {
   const valid = {
-    email: 'Client@Example.com',
+    inviteToken: 'some-invite-token',
     password: 'a-strong-password',
     fullName: 'Jamie Client',
-    role: 'client' as const,
     termsAccepted: true,
     privacyConsent: true,
   };
 
-  it('accepts valid input and lowercases the email', () => {
+  it('accepts valid input', () => {
     const result = signupSchema.safeParse(valid);
     expect(result.success).toBe(true);
-    if (result.success) expect(result.data.email).toBe('client@example.com');
+  });
+
+  it('rejects a missing invite token', () => {
+    const result = signupSchema.safeParse({ ...valid, inviteToken: '' });
+    expect(result.success).toBe(false);
   });
 
   it('rejects a short password', () => {
@@ -22,9 +25,18 @@ describe('signupSchema', () => {
     expect(result.success).toBe(false);
   });
 
-  it('rejects an admin role from the public signup endpoint', () => {
-    const result = signupSchema.safeParse({ ...valid, role: 'admin' });
+  it('rejects a single-word full name', () => {
+    const result = signupSchema.safeParse({ ...valid, fullName: 'Jamie' });
     expect(result.success).toBe(false);
+  });
+
+  it('rejects a one-letter first or last name', () => {
+    expect(signupSchema.safeParse({ ...valid, fullName: 'J Client' }).success).toBe(false);
+    expect(signupSchema.safeParse({ ...valid, fullName: 'Jamie C' }).success).toBe(false);
+  });
+
+  it('accepts a two-letter first and last name', () => {
+    expect(signupSchema.safeParse({ ...valid, fullName: 'Jo Li' }).success).toBe(true);
   });
 
   it('rejects signup without terms acceptance', () => {
@@ -34,11 +46,6 @@ describe('signupSchema', () => {
 
   it('rejects signup without privacy consent', () => {
     const result = signupSchema.safeParse({ ...valid, privacyConsent: false });
-    expect(result.success).toBe(false);
-  });
-
-  it('rejects a malformed email', () => {
-    const result = signupSchema.safeParse({ ...valid, email: 'not-an-email' });
     expect(result.success).toBe(false);
   });
 });
