@@ -945,3 +945,40 @@ td.negative { color: var(--color-danger); }
   color: var(--color-accent);
   font-size: 0.85rem;
 }
+
+.exercise-library-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.exercise-library-filters .exercise-library-search { flex: 2 1 240px; margin-bottom: 0; }
+.exercise-library-filters select { flex: 1 1 160px; }
+
+.exercise-library-item-header { gap: 14px; }
+
+.exercise-library-thumb {
+  width: 48px;
+  height: 48px;
+  border-radius: 8px;
+  object-fit: cover;
+  flex-shrink: 0;
+  background: var(--color-fill-subtle);
+}
+
+.exercise-library-item-name {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: left;
+}
+
+.exercise-library-detail-image {
+  display: block;
+  max-width: 220px;
+  width: 100%;
+  border-radius: 12px;
+  margin-bottom: 12px;
+  background: var(--color-fill-subtle);
+}
