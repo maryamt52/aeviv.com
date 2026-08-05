@@ -1,0 +1,6 @@
+# Copy to .dev.vars for local development (gitignored, never commit real values).
+# SESSION_SECRET is a local pepper used to hash IP addresses on session
+# records. It is NOT used to sign session tokens (those are random and
+# validated by DB lookup, so they stay revocable). Any random string works
+# for local dev, e.g.: openssl rand -hex 32
+SESSION_SECRET=replace-with-a-random-local-only-value
