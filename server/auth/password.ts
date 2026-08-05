@@ -6,7 +6,13 @@
  * webcrypto shim, so the same code is used in tests and production.
  */
 
-const ITERATIONS = 210_000; // OWASP-recommended minimum for PBKDF2-SHA256 (2024 guidance)
+// OWASP's 2024 guidance recommends 210,000+ for PBKDF2-SHA256, but the real
+// Cloudflare Workers runtime (workerd) hard-caps PBKDF2 at 100,000
+// iterations via WebCrypto — confirmed against an actual deployment, not
+// just miniflare's local emulator, which silently allows higher counts and
+// let this pass every local/dev check. 100,000 is the highest value this
+// platform actually supports.
+const ITERATIONS = 100_000;
 const KEY_LENGTH_BITS = 256;
 const SALT_LENGTH_BYTES = 16;
 
