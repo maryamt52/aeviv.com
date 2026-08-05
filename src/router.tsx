@@ -6,6 +6,11 @@ import { LoginPage } from './pages/LoginPage';
 import { SignupPage } from './pages/SignupPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { MovementLabPage } from './pages/MovementLabPage';
+import { CalendarPage } from './pages/CalendarPage';
+import { WorkoutDetailPage } from './pages/WorkoutDetailPage';
+import { WorkoutHistoryPage } from './pages/WorkoutHistoryPage';
+import { ExerciseLibraryPage } from './pages/ExerciseLibraryPage';
+import { AssignWorkoutPage } from './pages/AssignWorkoutPage';
 
 function RootRedirect() {
   const { status } = useAuth();
@@ -36,6 +41,17 @@ export function AppRouter() {
         <Route element={<ProtectedRoute />}>
           <Route path="/dashboard" element={<DashboardPage />} />
           <Route path="/movement-lab" element={<MovementLabPage />} />
+          <Route path="/exercises" element={<ExerciseLibraryPage />} />
+        </Route>
+
+        <Route element={<ProtectedRoute allowedRoles={['client']} />}>
+          <Route path="/calendar" element={<CalendarPage />} />
+          <Route path="/workouts/:id" element={<WorkoutDetailPage />} />
+          <Route path="/history" element={<WorkoutHistoryPage />} />
+        </Route>
+
+        <Route element={<ProtectedRoute allowedRoles={['coach', 'admin']} />}>
+          <Route path="/coach/assign" element={<AssignWorkoutPage />} />
         </Route>
 
         <Route path="*" element={<NotFoundPage />} />
