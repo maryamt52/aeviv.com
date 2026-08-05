@@ -43,6 +43,13 @@
       "when": 1785952025440,
       "tag": "0005_cold_unus",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1785960268446,
+      "tag": "0006_seed_free_exercise_db",
+      "breakpoints": true
     }
   ]
 }
