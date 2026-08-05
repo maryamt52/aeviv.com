@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { Link } from 'react-router';
 import { api, ApiError } from '../lib/api';
 
 interface CoachClient {
@@ -126,6 +127,8 @@ export function CoachDashboardPage() {
                 </div>
                 <span className="client-since">
                   Since {new Date(c.startedAt).toLocaleDateString()}
+                  {' · '}
+                  <Link to={`/coach/assign?clientId=${c.clientId}`}>Assign workout →</Link>
                 </span>
               </li>
             ))}

@@ -488,6 +488,7 @@ td.negative { color: #f1a484; }
 }
 
 .client-since { color: #81909b; font-size: 0.82rem; }
+.client-since a { color: #d6b86d; font-weight: 700; text-decoration: none; }
 
 .today-grid {
   display: grid;
@@ -513,3 +514,256 @@ td.negative { color: #f1a484; }
   .today-grid { grid-template-columns: 1fr; }
   .panel-heading-row input[type='search'] { max-width: none; width: 100%; }
 }
+
+/* ---------- Calendar ---------- */
+
+.calendar-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.view-toggle { display: flex; gap: 6px; }
+
+.view-toggle button {
+  width: auto;
+  min-height: 38px;
+  padding: 0 14px;
+  color: #b9c4cc;
+  background: #0b2a42;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.view-toggle button.active { color: #071729; background: #d6b86d; border-color: #d6b86d; }
+
+.calendar-nav { display: flex; align-items: center; gap: 10px; }
+.calendar-nav button.secondary { width: auto; min-height: 38px; padding: 0 14px; }
+.calendar-range-label { min-width: 160px; text-align: center; font-weight: 700; }
+
+.calendar-grid { display: grid; gap: 10px; }
+.calendar-grid-day { grid-template-columns: 1fr; }
+.calendar-grid-week { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.calendar-grid-month { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+
+.calendar-day {
+  min-height: 120px;
+  padding: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+  background: rgba(7, 28, 48, 0.55);
+}
+
+.calendar-day-today { border-color: #d6b86d; }
+.calendar-day-label { margin-bottom: 8px; color: #81909b; font-size: 0.78rem; font-weight: 700; }
+.calendar-empty { margin: 0; color: #55636e; font-size: 0.78rem; }
+
+.calendar-workout-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+
+.calendar-workout-chip {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(214, 184, 109, 0.16);
+  color: #f8f2df;
+  text-decoration: none;
+  font-size: 0.78rem;
+}
+
+.calendar-workout-chip span { color: #d6b86d; font-size: 0.7rem; }
+.calendar-workout-chip.status-completed { background: rgba(85, 199, 165, 0.18); }
+.calendar-workout-chip.status-completed span { color: #55c7a5; }
+
+@media (max-width: 700px) {
+  .calendar-grid-week, .calendar-grid-month { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* ---------- Workout detail / logging ---------- */
+
+.workout-detail-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.workout-status-badge {
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(85, 199, 165, 0.18);
+  color: #55c7a5;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.workout-timer {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.workout-timer span { color: #81909b; font-size: 0.75rem; }
+.workout-timer strong { font-size: 1.4rem; font-variant-numeric: tabular-nums; }
+
+.exercise-card-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
+.exercise-target { color: #d6b86d; font-size: 0.82rem; font-weight: 700; }
+
+.sample-data-notice {
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(214, 184, 109, 0.12);
+  color: #d6b86d;
+  font-size: 0.75rem;
+}
+
+.coach-instructions {
+  margin: 0 0 10px;
+  padding: 10px 12px;
+  border-left: 3px solid #d6b86d;
+  color: #dbe4e9;
+  font-size: 0.85rem;
+}
+
+.link-button {
+  width: auto;
+  min-height: auto;
+  padding: 6px 0;
+  color: #d6b86d;
+  background: transparent;
+  font-weight: 700;
+  font-size: 0.82rem;
+}
+
+.exercise-instructions { color: #b9c4cc; font-size: 0.88rem; line-height: 1.5; }
+.previous-performance { margin: 12px 0; color: #81909b; font-size: 0.85rem; }
+
+.set-log-table { width: 100%; margin-bottom: 14px; border-collapse: collapse; }
+.set-log-table th, .set-log-table td { padding: 6px 8px; text-align: left; border-top: 1px solid rgba(255, 255, 255, 0.07); font-size: 0.82rem; }
+.set-log-table th { color: #81909b; font-weight: 600; }
+
+.set-log-form { padding-top: 10px; border-top: 1px dashed rgba(255, 255, 255, 0.12); }
+.set-log-form-label { display: block; margin-bottom: 10px; color: #d6b86d; font-weight: 700; font-size: 0.85rem; }
+
+.set-log-inputs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 10px; }
+.set-log-inputs label, .prescription-row .set-log-inputs label { display: block; }
+.set-log-inputs span { display: block; margin-bottom: 4px; color: #81909b; font-size: 0.72rem; }
+.set-log-inputs input {
+  width: 100%;
+  min-height: 40px;
+  padding: 0 10px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 8px;
+  color: #f8f2df;
+  background: #0b2a42;
+}
+
+.set-log-notes { display: block; margin-bottom: 12px; }
+.set-log-notes span { display: block; margin-bottom: 4px; color: #81909b; font-size: 0.72rem; }
+.set-log-notes input {
+  width: 100%;
+  min-height: 40px;
+  padding: 0 10px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 8px;
+  color: #f8f2df;
+  background: #0b2a42;
+}
+
+.rest-timer {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 14px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.rest-timer span { color: #81909b; font-size: 0.78rem; }
+.rest-timer strong { font-variant-numeric: tabular-nums; font-size: 1.1rem; }
+.rest-timer-controls { display: flex; gap: 8px; margin-left: auto; }
+.rest-timer-controls button { width: auto; min-height: 34px; padding: 0 12px; font-size: 0.78rem; }
+.rest-timer-done { background: rgba(85, 199, 165, 0.16); }
+.rest-timer-message { margin: 0; color: #55c7a5; font-size: 0.78rem; }
+
+@media (max-width: 620px) {
+  .set-log-inputs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* ---------- Assign workout / exercise picker ---------- */
+
+.field-grow { flex: 1 1 160px; }
+
+.prescription-list { list-style: none; margin: 0 0 16px; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+
+.prescription-row {
+  padding: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.prescription-row-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+
+.exercise-picker-list { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 320px; overflow-y: auto; }
+
+.exercise-picker-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 12px;
+  color: #f8f2df;
+  background: #0b2a42;
+  text-align: left;
+}
+
+.exercise-picker-muscles { margin-left: auto; color: #81909b; font-size: 0.78rem; }
+.exercise-picker-add { color: #d6b86d; font-weight: 700; font-size: 0.8rem; }
+
+/* ---------- Exercise library ---------- */
+
+.exercise-library-search {
+  width: 100%;
+  min-height: 46px;
+  margin-bottom: 16px;
+  padding: 0 14px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 10px;
+  color: #f8f2df;
+  background: #0b2a42;
+}
+
+.exercise-library-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.exercise-library-item { padding: 0; overflow: hidden; }
+
+.exercise-library-item-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  min-height: auto;
+  padding: 18px 20px;
+  color: #f8f2df;
+  background: transparent;
+  text-align: left;
+  font-weight: 700;
+}
+
+.exercise-library-detail { padding: 0 20px 18px; }
+.exercise-library-detail p { color: #b9c4cc; line-height: 1.5; }

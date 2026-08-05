@@ -1,15 +1,36 @@
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { useAuth } from '../auth/AuthContext';
+import { api } from '../lib/api';
+
+interface ScheduledWorkout {
+  id: string;
+  title: string;
+  scheduledAt: string;
+  status: 'scheduled' | 'completed' | 'missed' | 'skipped';
+}
 
 /**
- * The client "Today" screen. Workouts, nutrition, appointments, check-ins and
- * messages are all genuinely empty right now — no program builder, calendar,
- * nutrition, or messaging backend exists yet (those are Milestones 2–6). This
- * shows real, honest empty states rather than placeholder/mock content, with
- * a link to the one functioning client tool built so far: the Movement Lab.
+ * The client "Today" screen. Today's workout is real, fetched from the
+ * schedule. Nutrition, appointments, check-ins and messages are still
+ * genuinely empty — no mock data — because those systems don't exist yet
+ * (Milestones 3–6).
  */
 export function ClientDashboardPage() {
   const { user } = useAuth();
+  const [todayWorkout, setTodayWorkout] = useState<ScheduledWorkout | null | undefined>(undefined);
+
+  useEffect(() => {
+    const from = new Date();
+    from.setHours(0, 0, 0, 0);
+    const to = new Date();
+    to.setHours(23, 59, 59, 999);
+    api<{ workouts: ScheduledWorkout[] }>(
+      `/api/client/schedule?from=${encodeURIComponent(from.toISOString())}&to=${encodeURIComponent(to.toISOString())}`,
+    )
+      .then((res) => setTodayWorkout(res.workouts[0] ?? null))
+      .catch(() => setTodayWorkout(null));
+  }, []);
 
   return (
     <main className="dashboard-shell">
@@ -21,7 +42,24 @@ export function ClientDashboardPage() {
       <section className="today-grid">
         <div className="panel today-card">
           <h2>Today's workout</h2>
-          <p className="empty-state">No workout assigned yet. Your coach hasn't built your program.</p>
+          {todayWorkout === undefined && <p className="empty-state">Loading…</p>}
+          {todayWorkout === null && (
+            <p className="empty-state">No workout scheduled for today.</p>
+          )}
+          {todayWorkout && (
+            <>
+              <p className="panel-hint">
+                {todayWorkout.status === 'completed' ? 'Completed' : 'Scheduled'} ·{' '}
+                {new Date(todayWorkout.scheduledAt).toLocaleTimeString(undefined, {
+                  hour: 'numeric',
+                  minute: '2-digit',
+                })}
+              </p>
+              <Link to={`/workouts/${todayWorkout.id}`} className="today-card-cta">
+                {todayWorkout.status === 'completed' ? 'Review' : 'Start'} {todayWorkout.title} →
+              </Link>
+            </>
+          )}
         </div>
 
         <div className="panel today-card">
