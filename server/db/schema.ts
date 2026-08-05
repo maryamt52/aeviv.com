@@ -1,13 +1,14 @@
 import { sqliteTable, text, integer, index, uniqueIndex } from 'drizzle-orm/sqlite-core';
 
 /**
- * Milestone 1 schema: users, roles, sessions, and the coach/client relationship.
+ * Milestone 1 schema: users, roles, sessions, coach/client relationship, and
+ * (below) a minimal but real workout-assignment vertical slice: one exercise
+ * library, one program per client, one scheduled workout, real set logging.
  *
- * Additional Milestone 2+ tables (exercises, programs, workouts, nutrition,
- * check-ins, messaging, booking, subscriptions, automation events, audit log)
- * are intentionally NOT declared here yet — they will be added as their own
- * migrations when each vertical slice is built, so every migration maps to a
- * real, shipped feature instead of a speculative empty table.
+ * Full program builder (phases/weeks/templates/supersets/circuits) is
+ * Milestone 2 — it will generalize `programs`/`scheduledWorkouts` rather than
+ * replace them. Nutrition, check-ins, messaging, booking, subscriptions,
+ * automation events are still intentionally not declared here yet.
  */
 
 // Fixed lookup table rather than a free-text column so role assignment is
@@ -137,5 +138,131 @@ export const auditLogs = sqliteTable(
   (table) => ({
     actorIdx: index('audit_logs_actor_idx').on(table.actorUserId),
     actionIdx: index('audit_logs_action_idx').on(table.action),
+  }),
+);
+
+/**
+ * Exercise library. Providers are pluggable: `type` distinguishes a real
+ * licensed provider from clearly-labeled temporary sample data, so nothing
+ * pretends to have commercial video rights it doesn't have yet.
+ */
+export const exerciseProviders = sqliteTable('exercise_providers', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  type: text('type', { enum: ['sample', 'licensed'] }).notNull(),
+  attributionText: text('attribution_text'), // required if the license mandates on-screen credit
+  createdAt: text('created_at').notNull(),
+});
+
+export const exercises = sqliteTable(
+  'exercises',
+  {
+    id: text('id').primaryKey(),
+    providerId: text('provider_id').notNull().references(() => exerciseProviders.id),
+    externalId: text('external_id'), // the provider's own ID, for re-sync/dedup
+    name: text('name').notNull(),
+    instructions: text('instructions').notNull(),
+    equipment: text('equipment'), // JSON-encoded string array
+    primaryMuscles: text('primary_muscles').notNull(), // JSON-encoded string array
+    secondaryMuscles: text('secondary_muscles'), // JSON-encoded string array
+    movementPattern: text('movement_pattern'),
+    difficulty: text('difficulty', { enum: ['beginner', 'intermediate', 'advanced'] }),
+    imageUrl: text('image_url'),
+    videoUrl: text('video_url'), // null for sample-provider rows — no fabricated media
+    licenseMetadata: text('license_metadata').notNull(), // e.g. "temporary_sample_data"
+    syncStatus: text('sync_status', { enum: ['sample', 'synced', 'stale'] }).notNull().default('sample'),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => ({
+    providerIdx: index('exercises_provider_idx').on(table.providerId),
+    nameIdx: index('exercises_name_idx').on(table.name),
+  }),
+);
+
+// One client's assigned program. Deliberately single-client for Milestone 1;
+// Milestone 2 generalizes this to multi-client templates/phases/weeks rather
+// than replacing the table.
+export const programs = sqliteTable(
+  'programs',
+  {
+    id: text('id').primaryKey(),
+    coachId: text('coach_id').notNull().references(() => users.id),
+    clientId: text('client_id').notNull().references(() => users.id),
+    name: text('name').notNull(),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => ({
+    clientIdx: index('programs_client_idx').on(table.clientId),
+    coachIdx: index('programs_coach_idx').on(table.coachId),
+  }),
+);
+
+export const scheduledWorkouts = sqliteTable(
+  'scheduled_workouts',
+  {
+    id: text('id').primaryKey(),
+    programId: text('program_id').notNull().references(() => programs.id),
+    clientId: text('client_id').notNull().references(() => users.id),
+    title: text('title').notNull(),
+    notes: text('notes'),
+    // Stored as an absolute UTC instant (ISO 8601). Display conversion happens
+    // client-side using the client's stored timezone — never store a
+    // wall-clock time without its offset resolved.
+    scheduledAt: text('scheduled_at').notNull(),
+    status: text('status', { enum: ['scheduled', 'completed', 'missed', 'skipped'] })
+      .notNull()
+      .default('scheduled'),
+    completedAt: text('completed_at'),
+    createdAt: text('created_at').notNull(),
+  },
+  (table) => ({
+    clientIdx: index('scheduled_workouts_client_idx').on(table.clientId),
+    scheduledAtIdx: index('scheduled_workouts_scheduled_at_idx').on(table.scheduledAt),
+  }),
+);
+
+export const workoutExercises = sqliteTable(
+  'workout_exercises',
+  {
+    id: text('id').primaryKey(),
+    scheduledWorkoutId: text('scheduled_workout_id').notNull().references(() => scheduledWorkouts.id),
+    exerciseId: text('exercise_id').notNull().references(() => exercises.id),
+    orderIndex: integer('order_index').notNull(),
+    targetSets: integer('target_sets'),
+    targetReps: integer('target_reps'),
+    targetWeight: integer('target_weight'), // whole-number pounds for now; unit selection is a fast-follow, not built yet
+    targetDurationSeconds: integer('target_duration_seconds'),
+    targetDistanceMeters: integer('target_distance_meters'),
+    restSeconds: integer('rest_seconds'),
+    coachInstructions: text('coach_instructions'),
+  },
+  (table) => ({
+    workoutIdx: index('workout_exercises_workout_idx').on(table.scheduledWorkoutId),
+    exerciseIdx: index('workout_exercises_exercise_idx').on(table.exerciseId),
+  }),
+);
+
+export const exerciseSetLogs = sqliteTable(
+  'exercise_set_logs',
+  {
+    id: text('id').primaryKey(),
+    workoutExerciseId: text('workout_exercise_id').notNull().references(() => workoutExercises.id),
+    clientId: text('client_id').notNull().references(() => users.id), // denormalized for fast history queries + authz checks
+    setNumber: integer('set_number').notNull(),
+    reps: integer('reps'),
+    weight: integer('weight'), // same unit convention as targetWeight
+    durationSeconds: integer('duration_seconds'),
+    distanceMeters: integer('distance_meters'),
+    rpe: integer('rpe'), // 1-10 scale, nullable
+    restSeconds: integer('rest_seconds'),
+    notes: text('notes'),
+    completed: integer('completed', { mode: 'boolean' }).notNull().default(false),
+    loggedAt: text('logged_at').notNull(),
+  },
+  (table) => ({
+    workoutExerciseIdx: index('exercise_set_logs_workout_exercise_idx').on(table.workoutExerciseId),
+    clientIdx: index('exercise_set_logs_client_idx').on(table.clientId),
   }),
 );
