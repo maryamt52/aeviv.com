@@ -19,6 +19,9 @@ interface WorkoutExercise {
   id: string;
   exerciseId: string;
   orderIndex: number;
+  groupId: string | null;
+  groupType: 'superset' | 'circuit' | null;
+  groupRounds: number | null;
   targetSets: number | null;
   targetReps: number | null;
   targetWeight: number | null;
@@ -36,6 +39,12 @@ interface WorkoutExercise {
     durationSeconds: number | null;
     distanceMeters: number | null;
     loggedAt: string;
+  } | null;
+  suggestedNext: {
+    reps: number | null;
+    weight: number | null;
+    durationSeconds: number | null;
+    reason: string;
   } | null;
   loggedSets: LoggedSet[];
 }
@@ -117,9 +126,21 @@ export function WorkoutDetailPage() {
         {workout.status === 'completed' && <span className="workout-status-badge">Completed</span>}
       </header>
 
-      {exercises.map((ex) => (
-        <ExerciseCard key={ex.id} exercise={ex} onLogged={load} />
-      ))}
+      {groupExercisesForDisplay(exercises).map((block) =>
+        block.groupId ? (
+          <section key={block.groupId} className="panel exercise-group">
+            <div className="exercise-group-header">
+              <strong>{block.groupType === 'circuit' ? 'Circuit' : 'Superset'}</strong>
+              {block.groupRounds && <span className="exercise-target">{block.groupRounds} rounds</span>}
+            </div>
+            {block.items.map((ex) => (
+              <ExerciseCard key={ex.id} exercise={ex} onLogged={load} bare />
+            ))}
+          </section>
+        ) : (
+          <ExerciseCard key={block.items[0].id} exercise={block.items[0]} onLogged={load} />
+        ),
+      )}
 
       {workout.status !== 'completed' && (
         <button type="button" onClick={handleComplete} disabled={completing}>
@@ -128,6 +149,27 @@ export function WorkoutDetailPage() {
       )}
     </main>
   );
+}
+
+interface DisplayBlock {
+  groupId: string | null;
+  groupType: 'superset' | 'circuit' | null;
+  groupRounds: number | null;
+  items: WorkoutExercise[];
+}
+
+/** Groups consecutive same-groupId exercises together for rendering; ungrouped exercises stay standalone. */
+function groupExercisesForDisplay(exercises: WorkoutExercise[]): DisplayBlock[] {
+  const blocks: DisplayBlock[] = [];
+  for (const ex of exercises) {
+    const last = blocks[blocks.length - 1];
+    if (ex.groupId && last?.groupId === ex.groupId) {
+      last.items.push(ex);
+    } else {
+      blocks.push({ groupId: ex.groupId, groupType: ex.groupType, groupRounds: ex.groupRounds, items: [ex] });
+    }
+  }
+  return blocks;
 }
 
 function formatPrevious(p: WorkoutExercise['previousPerformance']): string {
@@ -140,11 +182,22 @@ function formatPrevious(p: WorkoutExercise['previousPerformance']): string {
   return parts.length > 0 ? `Last time: ${parts.join(' · ')}` : 'No previous data yet.';
 }
 
-function ExerciseCard({ exercise, onLogged }: { exercise: WorkoutExercise; onLogged: () => void }) {
+function ExerciseCard({
+  exercise,
+  onLogged,
+  bare = false,
+}: {
+  exercise: WorkoutExercise;
+  onLogged: () => void;
+  bare?: boolean;
+}) {
   const [showInstructions, setShowInstructions] = useState(false);
-  const [reps, setReps] = useState(exercise.targetReps?.toString() ?? '');
-  const [weight, setWeight] = useState(exercise.targetWeight?.toString() ?? '');
-  const [duration, setDuration] = useState(exercise.targetDurationSeconds?.toString() ?? '');
+  const suggestion = exercise.suggestedNext;
+  const [reps, setReps] = useState((suggestion?.reps ?? exercise.targetReps)?.toString() ?? '');
+  const [weight, setWeight] = useState((suggestion?.weight ?? exercise.targetWeight)?.toString() ?? '');
+  const [duration, setDuration] = useState(
+    (suggestion?.durationSeconds ?? exercise.targetDurationSeconds)?.toString() ?? '',
+  );
   const [rpe, setRpe] = useState('');
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -181,7 +234,7 @@ function ExerciseCard({ exercise, onLogged }: { exercise: WorkoutExercise; onLog
   }
 
   return (
-    <section className="panel exercise-card">
+    <section className={bare ? 'exercise-card exercise-card-bare' : 'panel exercise-card'}>
       <div className="exercise-card-header">
         <h2>{exercise.exerciseName}</h2>
         <span className="exercise-target">
@@ -208,6 +261,7 @@ function ExerciseCard({ exercise, onLogged }: { exercise: WorkoutExercise; onLog
       {showInstructions && <p className="exercise-instructions">{exercise.exerciseInstructions}</p>}
 
       <p className="previous-performance">{formatPrevious(exercise.previousPerformance)}</p>
+      {suggestion && <p className="progression-suggestion">Suggested: {suggestion.reason}</p>}
 
       {exercise.loggedSets.length > 0 && (
         <table className="set-log-table">

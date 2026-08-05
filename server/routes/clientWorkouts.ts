@@ -11,6 +11,8 @@ import {
   auditLogs,
 } from '../db/schema';
 import { requireAuth, type AuthedUser } from '../auth/middleware';
+import { validationErrorResponse } from '../lib/validation';
+import { suggestNextTarget } from '../workouts/progression';
 import type { Env } from '../types';
 
 const clientWorkoutsRoute = new Hono<{ Bindings: Env; Variables: { user: AuthedUser } }>();
@@ -92,6 +94,9 @@ clientWorkoutsRoute.get('/workouts/:id', async (c) => {
       id: workoutExercises.id,
       exerciseId: workoutExercises.exerciseId,
       orderIndex: workoutExercises.orderIndex,
+      groupId: workoutExercises.groupId,
+      groupType: workoutExercises.groupType,
+      groupRounds: workoutExercises.groupRounds,
       targetSets: workoutExercises.targetSets,
       targetReps: workoutExercises.targetReps,
       targetWeight: workoutExercises.targetWeight,
@@ -140,7 +145,13 @@ clientWorkoutsRoute.get('/workouts/:id', async (c) => {
         .where(eq(exerciseSetLogs.workoutExerciseId, item.id))
         .orderBy(exerciseSetLogs.setNumber);
 
-      return { ...item, previousPerformance: previous ?? null, loggedSets: sets };
+      const suggestedNext = suggestNextTarget(previous ?? null, {
+        targetReps: item.targetReps,
+        targetWeight: item.targetWeight,
+        targetDurationSeconds: item.targetDurationSeconds,
+      });
+
+      return { ...item, previousPerformance: previous ?? null, suggestedNext, loggedSets: sets };
     }),
   );
 
@@ -193,7 +204,7 @@ const logSetSchema = z.object({
 clientWorkoutsRoute.post('/workout-exercises/:workoutExerciseId/sets', async (c) => {
   const body = await c.req.json().catch(() => null);
   const parsed = logSetSchema.safeParse(body);
-  if (!parsed.success) return c.json({ error: 'Invalid input.', issues: parsed.error.flatten() }, 400);
+  if (!parsed.success) return validationErrorResponse(c, parsed.error);
 
   const db = getDb(c.env);
   const user = c.get('user');

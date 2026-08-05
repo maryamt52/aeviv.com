@@ -11,6 +11,7 @@ import {
   auditLogs,
 } from '../db/schema';
 import { requireAuth, requireRole, type AuthedUser } from '../auth/middleware';
+import { validationErrorResponse } from '../lib/validation';
 import type { Env } from '../types';
 
 const programsRoute = new Hono<{ Bindings: Env; Variables: { user: AuthedUser } }>();
@@ -40,7 +41,7 @@ const createProgramSchema = z.object({
 programsRoute.post('/', async (c) => {
   const body = await c.req.json().catch(() => null);
   const parsed = createProgramSchema.safeParse(body);
-  if (!parsed.success) return c.json({ error: 'Invalid input.' }, 400);
+  if (!parsed.success) return validationErrorResponse(c, parsed.error);
 
   const db = getDb(c.env);
   const coachId = c.get('user').id;
@@ -83,6 +84,9 @@ programsRoute.get('/', async (c) => {
 const exercisePrescriptionSchema = z.object({
   exerciseId: z.string().min(1),
   orderIndex: z.number().int().min(0),
+  groupId: z.string().max(64).optional(),
+  groupType: z.enum(['superset', 'circuit']).optional(),
+  groupRounds: z.number().int().min(1).max(20).optional(),
   targetSets: z.number().int().min(1).max(50).optional(),
   targetReps: z.number().int().min(1).max(1000).optional(),
   targetWeight: z.number().int().min(0).max(2000).optional(),
@@ -102,9 +106,7 @@ const scheduleWorkoutSchema = z.object({
 programsRoute.post('/:programId/workouts', async (c) => {
   const body = await c.req.json().catch(() => null);
   const parsed = scheduleWorkoutSchema.safeParse(body);
-  if (!parsed.success) {
-    return c.json({ error: 'Invalid input.', issues: parsed.error.flatten() }, 400);
-  }
+  if (!parsed.success) return validationErrorResponse(c, parsed.error);
 
   const db = getDb(c.env);
   const coachId = c.get('user').id;
@@ -145,6 +147,9 @@ programsRoute.post('/:programId/workouts', async (c) => {
       scheduledWorkoutId: workoutId,
       exerciseId: ex.exerciseId,
       orderIndex: ex.orderIndex,
+      groupId: ex.groupId ?? null,
+      groupType: ex.groupType ?? null,
+      groupRounds: ex.groupRounds ?? null,
       targetSets: ex.targetSets ?? null,
       targetReps: ex.targetReps ?? null,
       targetWeight: ex.targetWeight ?? null,

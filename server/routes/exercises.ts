@@ -26,16 +26,33 @@ function toClientShape(row: typeof exercises.$inferSelect) {
 }
 
 // Library search/browse. Any authenticated role can read it — it's not
-// per-user data.
+// per-user data. Muscle/equipment filters are applied in application code
+// after the name search, since muscles/equipment are stored as JSON arrays
+// in a text column — fine at today's library size (single digits of
+// exercises), but worth revisiting with a normalized junction table if the
+// library grows into the hundreds after a real provider is connected.
 exercisesRoute.get('/', async (c) => {
   const db = getDb(c.env);
   const q = c.req.query('q')?.trim();
+  const muscle = c.req.query('muscle')?.trim().toLowerCase();
+  const equipment = c.req.query('equipment')?.trim().toLowerCase();
 
   const rows = q
-    ? await db.select().from(exercises).where(like(exercises.name, `%${q}%`)).limit(100)
-    : await db.select().from(exercises).limit(100);
+    ? await db.select().from(exercises).where(like(exercises.name, `%${q}%`)).limit(200)
+    : await db.select().from(exercises).limit(200);
 
-  return c.json({ exercises: rows.map(toClientShape) });
+  let shaped = rows.map(toClientShape);
+
+  if (muscle) {
+    shaped = shaped.filter((ex) =>
+      [...ex.primaryMuscles, ...ex.secondaryMuscles].some((m) => m.toLowerCase() === muscle),
+    );
+  }
+  if (equipment) {
+    shaped = shaped.filter((ex) => ex.equipment.some((e) => e.toLowerCase() === equipment));
+  }
+
+  return c.json({ exercises: shaped });
 });
 
 exercisesRoute.get('/:id', async (c) => {

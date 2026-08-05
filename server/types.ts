@@ -10,4 +10,8 @@ export interface Env {
   ASSETS: Fetcher;
   APP_ENV: 'development' | 'preview' | 'production';
   SESSION_SECRET: string;
+  // Shared secret required to create a 'coach' invitation. There's no admin
+  // UI yet, so this is the bootstrap gate against anyone self-signing up as
+  // a coach — see server/routes/invitations.ts.
+  COACH_INVITE_CODE: string;
 }

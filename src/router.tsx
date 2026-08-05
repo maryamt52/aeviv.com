@@ -11,6 +11,9 @@ import { WorkoutDetailPage } from './pages/WorkoutDetailPage';
 import { WorkoutHistoryPage } from './pages/WorkoutHistoryPage';
 import { ExerciseLibraryPage } from './pages/ExerciseLibraryPage';
 import { AssignWorkoutPage } from './pages/AssignWorkoutPage';
+import { TemplatesPage } from './pages/TemplatesPage';
+import { CreateTemplatePage } from './pages/CreateTemplatePage';
+import { AssignTemplatePage } from './pages/AssignTemplatePage';
 
 function RootRedirect() {
   const { status } = useAuth();
@@ -29,10 +32,21 @@ function NotFoundPage() {
   );
 }
 
+function EmailVerificationBanner() {
+  const { user } = useAuth();
+  if (!user || user.emailVerified) return null;
+  return (
+    <div className="email-verification-banner" role="status">
+      Please verify your email address. Check your inbox for a verification link.
+    </div>
+  );
+}
+
 export function AppRouter() {
   return (
     <>
       <NavBar />
+      <EmailVerificationBanner />
       <Routes>
         <Route path="/" element={<RootRedirect />} />
         <Route path="/login" element={<LoginPage />} />
@@ -52,6 +66,9 @@ export function AppRouter() {
 
         <Route element={<ProtectedRoute allowedRoles={['coach', 'admin']} />}>
           <Route path="/coach/assign" element={<AssignWorkoutPage />} />
+          <Route path="/coach/templates" element={<TemplatesPage />} />
+          <Route path="/coach/templates/new" element={<CreateTemplatePage />} />
+          <Route path="/coach/templates/:id/assign" element={<AssignTemplatePage />} />
         </Route>
 
         <Route path="*" element={<NotFoundPage />} />

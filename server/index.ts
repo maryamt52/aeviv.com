@@ -2,16 +2,23 @@ import { Hono } from 'hono';
 import authRoutes from './routes/auth';
 import coachRoutes from './routes/coach';
 import programsRoutes from './routes/programs';
+import templatesRoutes from './routes/templates';
 import exercisesRoutes from './routes/exercises';
 import clientWorkoutsRoutes from './routes/clientWorkouts';
+import invitationsRoutes from './routes/invitations';
 import type { Env } from './types';
 import type { AuthedUser } from './auth/middleware';
 
 const app = new Hono<{ Bindings: Env; Variables: { user: AuthedUser } }>();
 
 app.route('/api/auth', authRoutes);
+// Mounted at the bare /api root: its own routes already carry full prefixes
+// (/coach/invitations, /auth/coach-invitations, /invitations/:token) since
+// it spans both the coach and auth namespaces.
+app.route('/api', invitationsRoutes);
 app.route('/api/coach', coachRoutes);
 app.route('/api/coach/programs', programsRoutes);
+app.route('/api/coach/templates', templatesRoutes);
 app.route('/api/exercises', exercisesRoutes);
 app.route('/api/client', clientWorkoutsRoutes);
 

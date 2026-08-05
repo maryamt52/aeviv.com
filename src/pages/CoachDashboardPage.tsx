@@ -14,10 +14,16 @@ interface CoachClient {
 export function CoachDashboardPage() {
   const [clients, setClients] = useState<CoachClient[] | null>(null);
   const [loadError, setLoadError] = useState('');
+  const [query, setQuery] = useState('');
+
+  const [inviteEmail, setInviteEmail] = useState('');
+  const [inviteError, setInviteError] = useState('');
+  const [inviting, setInviting] = useState(false);
+  const [inviteUrl, setInviteUrl] = useState('');
+
   const [addEmail, setAddEmail] = useState('');
   const [addError, setAddError] = useState('');
   const [adding, setAdding] = useState(false);
-  const [query, setQuery] = useState('');
 
   const loadClients = useCallback(() => {
     api<{ clients: CoachClient[] }>('/api/coach/clients')
@@ -28,6 +34,25 @@ export function CoachDashboardPage() {
   useEffect(() => {
     loadClients();
   }, [loadClients]);
+
+  async function handleInvite(e: FormEvent) {
+    e.preventDefault();
+    setInviteError('');
+    setInviteUrl('');
+    setInviting(true);
+    try {
+      const res = await api<{ inviteUrl: string }>('/api/coach/invitations', {
+        method: 'POST',
+        body: JSON.stringify({ email: inviteEmail }),
+      });
+      setInviteUrl(res.inviteUrl);
+      setInviteEmail('');
+    } catch (err) {
+      setInviteError(err instanceof ApiError ? err.message : 'Unable to create an invitation.');
+    } finally {
+      setInviting(false);
+    }
+  }
 
   async function handleAddClient(e: FormEvent) {
     e.preventDefault();
@@ -61,11 +86,42 @@ export function CoachDashboardPage() {
         <h1>Your clients</h1>
       </header>
 
-      <section className="panel" aria-label="Add a client">
-        <h2>Add an existing client</h2>
+      <section className="panel" aria-label="Invite a client">
+        <h2>Invite a new client</h2>
         <p className="panel-hint">
-          Attach a client account to your list by email. They must already have an Aeviv account —
-          invite-by-email for people without one yet is coming with the notifications milestone.
+          Aeviv is invite-only — this creates a one-time signup link for that email. There's no email
+          delivery wired up yet, so copy the link and send it to them yourself for now.
+        </p>
+        <form className="inline-form" onSubmit={handleInvite}>
+          <input
+            type="email"
+            required
+            placeholder="newclient@example.com"
+            value={inviteEmail}
+            onChange={(e) => setInviteEmail(e.target.value)}
+            aria-label="Client email to invite"
+          />
+          <button type="submit" disabled={inviting}>
+            {inviting ? 'Creating invite…' : 'Create invite link'}
+          </button>
+        </form>
+        {inviteError && (
+          <p className="error-message" role="alert">
+            {inviteError}
+          </p>
+        )}
+        {inviteUrl && (
+          <p className="dev-verification-link">
+            <a href={inviteUrl}>{inviteUrl}</a>
+          </p>
+        )}
+      </section>
+
+      <section className="panel" aria-label="Add an existing client">
+        <h2>Or attach an existing account</h2>
+        <p className="panel-hint">
+          If this client already has an Aeviv account from before invitations were required, attach them
+          by email instead.
         </p>
         <form className="inline-form" onSubmit={handleAddClient}>
           <input
@@ -74,7 +130,7 @@ export function CoachDashboardPage() {
             placeholder="client@example.com"
             value={addEmail}
             onChange={(e) => setAddEmail(e.target.value)}
-            aria-label="Client email"
+            aria-label="Existing client email"
           />
           <button type="submit" disabled={adding}>
             {adding ? 'Adding…' : 'Add client'}
@@ -112,9 +168,7 @@ export function CoachDashboardPage() {
         {clients === null && !loadError && <p className="empty-state">Loading clients…</p>}
 
         {clients !== null && clients.length === 0 && (
-          <p className="empty-state">
-            No clients yet. Add one above once they've created an Aeviv account.
-          </p>
+          <p className="empty-state">No clients yet. Send an invite above to add your first one.</p>
         )}
 
         {filtered && filtered.length > 0 && (
