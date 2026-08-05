@@ -28,9 +28,14 @@ export function NavBar() {
           </>
         )}
         {isCoach && (
-          <NavLink to="/coach/assign" className={({ isActive }) => (isActive ? 'active' : '')}>
-            Assign workout
-          </NavLink>
+          <>
+            <NavLink to="/coach/assign" className={({ isActive }) => (isActive ? 'active' : '')}>
+              Assign workout
+            </NavLink>
+            <NavLink to="/coach/templates" className={({ isActive }) => (isActive ? 'active' : '')}>
+              Templates
+            </NavLink>
+          </>
         )}
         <NavLink to="/exercises" className={({ isActive }) => (isActive ? 'active' : '')}>
           Exercise Library

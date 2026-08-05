@@ -11,6 +11,9 @@ import { WorkoutDetailPage } from './pages/WorkoutDetailPage';
 import { WorkoutHistoryPage } from './pages/WorkoutHistoryPage';
 import { ExerciseLibraryPage } from './pages/ExerciseLibraryPage';
 import { AssignWorkoutPage } from './pages/AssignWorkoutPage';
+import { TemplatesPage } from './pages/TemplatesPage';
+import { CreateTemplatePage } from './pages/CreateTemplatePage';
+import { AssignTemplatePage } from './pages/AssignTemplatePage';
 
 function RootRedirect() {
   const { status } = useAuth();
@@ -52,6 +55,9 @@ export function AppRouter() {
 
         <Route element={<ProtectedRoute allowedRoles={['coach', 'admin']} />}>
           <Route path="/coach/assign" element={<AssignWorkoutPage />} />
+          <Route path="/coach/templates" element={<TemplatesPage />} />
+          <Route path="/coach/templates/new" element={<CreateTemplatePage />} />
+          <Route path="/coach/templates/:id/assign" element={<AssignTemplatePage />} />
         </Route>
 
         <Route path="*" element={<NotFoundPage />} />

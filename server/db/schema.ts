@@ -230,6 +230,14 @@ export const workoutExercises = sqliteTable(
     scheduledWorkoutId: text('scheduled_workout_id').notNull().references(() => scheduledWorkouts.id),
     exerciseId: text('exercise_id').notNull().references(() => exercises.id),
     orderIndex: integer('order_index').notNull(),
+    // Grouping for supersets/circuits: exercises sharing a groupId are
+    // performed back-to-back. groupType distinguishes a plain single set
+    // from a superset (one round, multiple exercises) or circuit (repeated
+    // rounds). Null groupId = a standalone exercise, same as before this
+    // migration.
+    groupId: text('group_id'),
+    groupType: text('group_type', { enum: ['superset', 'circuit'] }),
+    groupRounds: integer('group_rounds'), // circuits only
     targetSets: integer('target_sets'),
     targetReps: integer('target_reps'),
     targetWeight: integer('target_weight'), // whole-number pounds for now; unit selection is a fast-follow, not built yet
@@ -241,6 +249,52 @@ export const workoutExercises = sqliteTable(
   (table) => ({
     workoutIdx: index('workout_exercises_workout_idx').on(table.scheduledWorkoutId),
     exerciseIdx: index('workout_exercises_exercise_idx').on(table.exerciseId),
+    groupIdx: index('workout_exercises_group_idx').on(table.groupId),
+  }),
+);
+
+/**
+ * Reusable workout templates. A coach builds one once and instantiates it
+ * into `scheduled_workouts` for one or many clients (see
+ * server/routes/templates.ts) — the template itself is never assigned
+ * directly, so editing a template never rewrites history for a client who
+ * already received a workout built from an earlier version of it.
+ */
+export const workoutTemplates = sqliteTable(
+  'workout_templates',
+  {
+    id: text('id').primaryKey(),
+    coachId: text('coach_id').notNull().references(() => users.id),
+    name: text('name').notNull(),
+    description: text('description'),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => ({
+    coachIdx: index('workout_templates_coach_idx').on(table.coachId),
+  }),
+);
+
+export const templateExercises = sqliteTable(
+  'template_exercises',
+  {
+    id: text('id').primaryKey(),
+    templateId: text('template_id').notNull().references(() => workoutTemplates.id),
+    exerciseId: text('exercise_id').notNull().references(() => exercises.id),
+    orderIndex: integer('order_index').notNull(),
+    groupId: text('group_id'),
+    groupType: text('group_type', { enum: ['superset', 'circuit'] }),
+    groupRounds: integer('group_rounds'),
+    targetSets: integer('target_sets'),
+    targetReps: integer('target_reps'),
+    targetWeight: integer('target_weight'),
+    targetDurationSeconds: integer('target_duration_seconds'),
+    targetDistanceMeters: integer('target_distance_meters'),
+    restSeconds: integer('rest_seconds'),
+    coachInstructions: text('coach_instructions'),
+  },
+  (table) => ({
+    templateIdx: index('template_exercises_template_idx').on(table.templateId),
   }),
 );
 

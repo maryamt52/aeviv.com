@@ -40,6 +40,9 @@ expect_status() {
 echo "Building..."
 npm run build > "$LOG" 2>&1 || { cat "$LOG"; exit 1; }
 
+echo "Applying migrations to local D1..."
+npx wrangler d1 migrations apply aeviv-db --local > "$LOG" 2>&1 || { cat "$LOG"; exit 1; }
+
 echo "Starting local Worker on port $PORT..."
 npx wrangler dev --port "$PORT" > "$LOG" 2>&1 &
 SERVER_PID=$!
@@ -115,6 +118,33 @@ if [[ "$B_COUNT" == "0" ]]; then
   echo "  ok   - unrelated client's history stays empty (no cross-contamination)"
 else
   echo "  FAIL - unrelated client's history should be empty, got $B_COUNT workouts"
+  FAILURES=$((FAILURES + 1))
+fi
+
+echo "Running template + multi-client assignment checks..."
+
+TEMPLATE=$(curl -s -b "$COACH_JAR" -X POST "$BASE/api/coach/templates" -H 'Content-Type: application/json' \
+  -d '{"name":"Template A","exercises":[{"exerciseId":"ex_bodyweight_squat","orderIndex":0,"targetSets":3,"targetReps":10},{"exerciseId":"ex_push_up","orderIndex":1,"targetSets":3,"targetReps":8}]}')
+TEMPLATE_ID=$(echo "$TEMPLATE" | python3 -c "import json,sys;print(json.load(sys.stdin)['template']['id'])")
+
+STATUS=$(curl -s -o /dev/null -w "%{http_code}" -b "$A_JAR" -X POST "$BASE/api/coach/templates" \
+  -H 'Content-Type: application/json' -d '{"name":"Nope","exercises":[{"exerciseId":"ex_bodyweight_squat","orderIndex":0}]}')
+expect_status "client blocked from creating a template" 403 "$STATUS"
+
+# Mixed batch: one authorized client (A), one not (B) — the whole request
+# should be rejected, not partially applied.
+STATUS=$(curl -s -o /dev/null -w "%{http_code}" -b "$COACH_JAR" -X POST "$BASE/api/coach/templates/$TEMPLATE_ID/assign" \
+  -H 'Content-Type: application/json' \
+  -d "{\"clientIds\":[\"$CLIENT_A_ID\",\"$CLIENT_B_ID\"],\"scheduledAt\":\"$SCHEDULED_AT\"}")
+expect_status "assigning a template to a mixed authorized/unauthorized client list is rejected" 403 "$STATUS"
+
+ASSIGN=$(curl -s -b "$COACH_JAR" -X POST "$BASE/api/coach/templates/$TEMPLATE_ID/assign" \
+  -H 'Content-Type: application/json' -d "{\"clientIds\":[\"$CLIENT_A_ID\"],\"scheduledAt\":\"$SCHEDULED_AT\"}")
+ASSIGN_STATUS_COUNT=$(echo "$ASSIGN" | python3 -c "import json,sys;print(len(json.load(sys.stdin)['workoutIds']))" 2>/dev/null || echo 0)
+if [[ "$ASSIGN_STATUS_COUNT" == "1" ]]; then
+  echo "  ok   - assigning a template to an authorized client creates one workout"
+else
+  echo "  FAIL - expected 1 workout id from template assignment, got: $ASSIGN"
   FAILURES=$((FAILURES + 1))
 fi
 

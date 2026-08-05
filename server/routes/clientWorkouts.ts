@@ -11,6 +11,7 @@ import {
   auditLogs,
 } from '../db/schema';
 import { requireAuth, type AuthedUser } from '../auth/middleware';
+import { suggestNextTarget } from '../workouts/progression';
 import type { Env } from '../types';
 
 const clientWorkoutsRoute = new Hono<{ Bindings: Env; Variables: { user: AuthedUser } }>();
@@ -92,6 +93,9 @@ clientWorkoutsRoute.get('/workouts/:id', async (c) => {
       id: workoutExercises.id,
       exerciseId: workoutExercises.exerciseId,
       orderIndex: workoutExercises.orderIndex,
+      groupId: workoutExercises.groupId,
+      groupType: workoutExercises.groupType,
+      groupRounds: workoutExercises.groupRounds,
       targetSets: workoutExercises.targetSets,
       targetReps: workoutExercises.targetReps,
       targetWeight: workoutExercises.targetWeight,
@@ -140,7 +144,13 @@ clientWorkoutsRoute.get('/workouts/:id', async (c) => {
         .where(eq(exerciseSetLogs.workoutExerciseId, item.id))
         .orderBy(exerciseSetLogs.setNumber);
 
-      return { ...item, previousPerformance: previous ?? null, loggedSets: sets };
+      const suggestedNext = suggestNextTarget(previous ?? null, {
+        targetReps: item.targetReps,
+        targetWeight: item.targetWeight,
+        targetDurationSeconds: item.targetDurationSeconds,
+      });
+
+      return { ...item, previousPerformance: previous ?? null, suggestedNext, loggedSets: sets };
     }),
   );
 
