@@ -1,0 +1,137 @@
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { api, ApiError } from '../lib/api';
+
+interface CoachClient {
+  relationshipId: string;
+  status: string;
+  startedAt: string;
+  clientId: string;
+  email: string;
+  fullName: string;
+}
+
+export function CoachDashboardPage() {
+  const [clients, setClients] = useState<CoachClient[] | null>(null);
+  const [loadError, setLoadError] = useState('');
+  const [addEmail, setAddEmail] = useState('');
+  const [addError, setAddError] = useState('');
+  const [adding, setAdding] = useState(false);
+  const [query, setQuery] = useState('');
+
+  const loadClients = useCallback(() => {
+    api<{ clients: CoachClient[] }>('/api/coach/clients')
+      .then((res) => setClients(res.clients))
+      .catch((err) => setLoadError(err instanceof ApiError ? err.message : 'Unable to load clients.'));
+  }, []);
+
+  useEffect(() => {
+    loadClients();
+  }, [loadClients]);
+
+  async function handleAddClient(e: FormEvent) {
+    e.preventDefault();
+    setAddError('');
+    setAdding(true);
+    try {
+      await api('/api/coach/clients', {
+        method: 'POST',
+        body: JSON.stringify({ clientEmail: addEmail }),
+      });
+      setAddEmail('');
+      loadClients();
+    } catch (err) {
+      setAddError(err instanceof ApiError ? err.message : 'Unable to add client.');
+    } finally {
+      setAdding(false);
+    }
+  }
+
+  const filtered =
+    clients?.filter((c) => {
+      const q = query.trim().toLowerCase();
+      if (!q) return true;
+      return c.fullName.toLowerCase().includes(q) || c.email.toLowerCase().includes(q);
+    }) ?? null;
+
+  return (
+    <main className="dashboard-shell">
+      <header className="dashboard-header">
+        <span className="eyebrow">COACH DASHBOARD</span>
+        <h1>Your clients</h1>
+      </header>
+
+      <section className="panel" aria-label="Add a client">
+        <h2>Add an existing client</h2>
+        <p className="panel-hint">
+          Attach a client account to your list by email. They must already have an Aeviv account —
+          invite-by-email for people without one yet is coming with the notifications milestone.
+        </p>
+        <form className="inline-form" onSubmit={handleAddClient}>
+          <input
+            type="email"
+            required
+            placeholder="client@example.com"
+            value={addEmail}
+            onChange={(e) => setAddEmail(e.target.value)}
+            aria-label="Client email"
+          />
+          <button type="submit" disabled={adding}>
+            {adding ? 'Adding…' : 'Add client'}
+          </button>
+        </form>
+        {addError && (
+          <p className="error-message" role="alert">
+            {addError}
+          </p>
+        )}
+      </section>
+
+      <section className="panel" aria-label="Client list">
+        <div className="panel-heading-row">
+          <h2>
+            Client list {clients ? `(${clients.length})` : ''}
+          </h2>
+          {clients && clients.length > 0 && (
+            <input
+              type="search"
+              placeholder="Search by name or email"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              aria-label="Search clients"
+            />
+          )}
+        </div>
+
+        {loadError && (
+          <p className="error-message" role="alert">
+            {loadError}
+          </p>
+        )}
+
+        {clients === null && !loadError && <p className="empty-state">Loading clients…</p>}
+
+        {clients !== null && clients.length === 0 && (
+          <p className="empty-state">
+            No clients yet. Add one above once they've created an Aeviv account.
+          </p>
+        )}
+
+        {filtered && filtered.length > 0 && (
+          <ul className="client-list">
+            {filtered.map((c) => (
+              <li key={c.relationshipId} className="client-row">
+                <div>
+                  <strong>{c.fullName}</strong>
+                  <span className="client-email">{c.email}</span>
+                </div>
+                <span className="client-since">
+                  Since {new Date(c.startedAt).toLocaleDateString()}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </main>
+  );
+}
