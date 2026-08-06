@@ -5,6 +5,7 @@ import { NavBar } from './components/NavBar';
 import { LoginPage } from './pages/LoginPage';
 import { SignupPage } from './pages/SignupPage';
 import { DashboardPage } from './pages/DashboardPage';
+import { EmailConfirmPage } from './pages/EmailConfirmPage';
 
 function RootRedirect() {
   const { status } = useAuth();
@@ -31,6 +32,7 @@ export function AppRouter() {
         <Route path="/" element={<RootRedirect />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/signup" element={<SignupPage />} />
+        <Route path="/auth/confirm" element={<EmailConfirmPage />} />
 
         <Route element={<ProtectedRoute />}>
           <Route path="/dashboard" element={<DashboardPage />} />

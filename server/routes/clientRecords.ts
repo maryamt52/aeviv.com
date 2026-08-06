@@ -1,12 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { and, desc, eq } from 'drizzle-orm';
-import { getDb } from '../db/client';
-import {
-  clientActivityEvents,
-  coachClientRelationships,
-  nutritionLogs,
-} from '../db/schema';
+import { parseJsonValue, supabaseService } from '../db/supabase';
+import { canAccessClientData } from '../auth/authorization';
 import { requireAuth, type AuthedUser } from '../auth/middleware';
 import type { Env } from '../types';
 
@@ -14,34 +9,16 @@ const route = new Hono<{ Bindings: Env; Variables: { user: AuthedUser } }>();
 
 route.use('*', requireAuth);
 
-function parseJson<T>(value: string, fallback: T): T {
-  try {
-    return JSON.parse(value) as T;
-  } catch {
-    return fallback;
-  }
-}
-
-async function canAccessClient(
-  db: ReturnType<typeof getDb>,
-  user: AuthedUser,
-  clientId: string,
-) {
-  if (user.role === 'admin' || user.id === clientId) return true;
-  if (user.role !== 'coach') return false;
-
-  const [relationship] = await db
-    .select({ id: coachClientRelationships.id })
-    .from(coachClientRelationships)
-    .where(
-      and(
-        eq(coachClientRelationships.coachId, user.id),
-        eq(coachClientRelationships.clientId, clientId),
-        eq(coachClientRelationships.status, 'active'),
-      ),
-    )
-    .limit(1);
-  return Boolean(relationship);
+async function canAccessClient(env: Env, user: AuthedUser, clientId: string) {
+  const { data, error } = await supabaseService(env)
+    .from('coach_client_relationships')
+    .select('id')
+    .eq('coach_id', user.id)
+    .eq('client_id', clientId)
+    .eq('status', 'active')
+    .maybeSingle<{ id: string }>();
+  if (error) throw error;
+  return canAccessClientData(user, clientId, Boolean(data));
 }
 
 const nutritionSchema = z.object({
@@ -58,64 +35,67 @@ const nutritionSchema = z.object({
 });
 
 route.get('/activity', async (c) => {
-  const db = getDb(c.env);
+  const db = supabaseService(c.env);
   const user = c.get('user');
   const requestedClientId = c.req.query('clientId') || user.id;
 
-  if (!(await canAccessClient(db, user, requestedClientId))) {
+  if (!(await canAccessClient(c.env, user, requestedClientId))) {
     return c.json({ error: 'You do not have access to this client history.' }, 403);
   }
 
-  const rows = await db
-    .select()
-    .from(clientActivityEvents)
-    .where(eq(clientActivityEvents.clientId, requestedClientId))
-    .orderBy(desc(clientActivityEvents.occurredAt))
+  const { data, error } = await db
+    .from('client_activity_events')
+    .select('*')
+    .eq('client_id', requestedClientId)
+    .order('occurred_at', { ascending: false })
     .limit(100);
+  if (error) return c.json({ error: 'Unable to load client history.' }, 500);
 
   return c.json({
-    events: rows.map((row) => ({
+    events: (data ?? []).map((row) => ({
       id: row.id,
-      clientId: row.clientId,
-      coachId: row.coachId,
-      eventType: row.eventType,
-      sourceId: row.sourceId,
-      metadata: parseJson(row.metadata, {}),
-      occurredAt: row.occurredAt,
+      clientId: row.client_id,
+      coachId: row.coach_id,
+      eventType: row.event_type,
+      sourceId: row.source_id,
+      metadata: parseJsonValue(row.metadata, {}),
+      occurredAt: row.occurred_at,
     })),
   });
 });
 
 route.get('/nutrition', async (c) => {
-  const db = getDb(c.env);
+  const db = supabaseService(c.env);
   const user = c.get('user');
   const requestedClientId = c.req.query('clientId') || user.id;
 
-  if (!(await canAccessClient(db, user, requestedClientId))) {
+  if (!(await canAccessClient(c.env, user, requestedClientId))) {
     return c.json({ error: 'You do not have access to this nutrition history.' }, 403);
   }
 
-  const rows = await db
-    .select()
-    .from(nutritionLogs)
-    .where(eq(nutritionLogs.clientId, requestedClientId))
-    .orderBy(desc(nutritionLogs.loggedForDate), desc(nutritionLogs.createdAt))
+  const { data, error } = await db
+    .from('nutrition_logs')
+    .select('*')
+    .eq('client_id', requestedClientId)
+    .order('logged_for_date', { ascending: false })
+    .order('created_at', { ascending: false })
     .limit(100);
+  if (error) return c.json({ error: 'Unable to load nutrition history.' }, 500);
 
   return c.json({
-    logs: rows.map((row) => ({
+    logs: (data ?? []).map((row) => ({
       id: row.id,
-      clientId: row.clientId,
-      loggedForDate: row.loggedForDate,
+      clientId: row.client_id,
+      loggedForDate: row.logged_for_date,
       source: row.source,
-      mealName: row.mealName,
+      mealName: row.meal_name,
       calories: row.calories,
-      proteinGrams: row.proteinGrams,
-      carbGrams: row.carbGrams,
-      fatGrams: row.fatGrams,
+      proteinGrams: row.protein_grams,
+      carbGrams: row.carb_grams,
+      fatGrams: row.fat_grams,
       confidence: row.confidence,
-      rawEstimate: row.rawEstimate ? parseJson(row.rawEstimate, {}) : null,
-      createdAt: row.createdAt,
+      rawEstimate: row.raw_estimate ? parseJsonValue(row.raw_estimate, {}) : null,
+      createdAt: row.created_at,
     })),
   });
 });
@@ -125,11 +105,11 @@ route.post('/nutrition', async (c) => {
   const parsed = nutritionSchema.safeParse(body);
   if (!parsed.success) return c.json({ error: 'Invalid input.', issues: parsed.error.flatten() }, 400);
 
-  const db = getDb(c.env);
+  const db = supabaseService(c.env);
   const user = c.get('user');
   const clientId = parsed.data.clientId || user.id;
 
-  if (!(await canAccessClient(db, user, clientId))) {
+  if (!(await canAccessClient(c.env, user, clientId))) {
     return c.json({ error: 'You do not have access to this client nutrition log.' }, 403);
   }
   if (user.role === 'client' && parsed.data.clientId && parsed.data.clientId !== user.id) {
@@ -142,33 +122,34 @@ route.post('/nutrition', async (c) => {
     : parsed.data.source ?? 'manual';
   const id = crypto.randomUUID();
 
-  await db.insert(nutritionLogs).values({
+  const { error } = await db.from('nutrition_logs').insert({
     id,
-    clientId,
-    loggedForDate: parsed.data.loggedForDate,
+    client_id: clientId,
+    logged_for_date: parsed.data.loggedForDate,
     source,
-    mealName: parsed.data.mealName,
+    meal_name: parsed.data.mealName,
     calories: parsed.data.calories,
-    proteinGrams: parsed.data.proteinGrams,
-    carbGrams: parsed.data.carbGrams,
-    fatGrams: parsed.data.fatGrams,
+    protein_grams: parsed.data.proteinGrams,
+    carb_grams: parsed.data.carbGrams,
+    fat_grams: parsed.data.fatGrams,
     confidence: parsed.data.confidence ?? null,
-    rawEstimate: parsed.data.rawEstimate ? JSON.stringify(parsed.data.rawEstimate) : null,
-    createdAt: now,
+    raw_estimate: parsed.data.rawEstimate ?? null,
+    created_at: now,
   });
+  if (error) return c.json({ error: 'Unable to save nutrition log.' }, 500);
 
-  await db.insert(clientActivityEvents).values({
+  await db.from('client_activity_events').insert({
     id: crypto.randomUUID(),
-    clientId,
-    coachId: user.role === 'coach' ? user.id : null,
-    eventType: 'nutrition_logged',
-    sourceId: id,
-    metadata: JSON.stringify({
+    client_id: clientId,
+    coach_id: user.role === 'coach' ? user.id : null,
+    event_type: 'nutrition_logged',
+    source_id: id,
+    metadata: {
       mealName: parsed.data.mealName,
       calories: parsed.data.calories,
       source,
-    }),
-    occurredAt: now,
+    },
+    occurred_at: now,
   });
 
   return c.json({ log: { id } }, 201);

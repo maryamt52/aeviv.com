@@ -1,64 +1,39 @@
 import { describe, expect, it } from 'vitest';
 import {
-  generateSessionToken,
-  sessionExpiryFromNow,
-  isSessionExpired,
-  buildSessionCookie,
-  buildExpiredSessionCookie,
-  hashIp,
+  ACCESS_TOKEN_COOKIE_NAME,
+  REFRESH_TOKEN_COOKIE_NAME,
+  buildAuthCookies,
+  buildExpiredAuthCookies,
 } from './session';
 
-describe('session tokens', () => {
-  it('generates unique, sufficiently long tokens', () => {
-    const a = generateSessionToken();
-    const b = generateSessionToken();
-    expect(a).not.toBe(b);
-    expect(a.length).toBeGreaterThanOrEqual(64); // 32 bytes hex-encoded
-  });
-});
+describe('Supabase auth cookies', () => {
+  it('sets secure httpOnly cookies for access and refresh tokens', () => {
+    const cookies = buildAuthCookies(
+      { access_token: 'access-token', refresh_token: 'refresh-token', expires_in: 3600 },
+      { secure: true },
+    );
 
-describe('session expiry', () => {
-  it('flags a past expiry as expired', () => {
-    const past = new Date(Date.now() - 1000).toISOString();
-    expect(isSessionExpired(past)).toBe(true);
-  });
-
-  it('flags a future expiry as not expired', () => {
-    const future = sessionExpiryFromNow().toISOString();
-    expect(isSessionExpired(future)).toBe(false);
-  });
-});
-
-describe('session cookies', () => {
-  it('marks the cookie Secure outside local development', () => {
-    const cookie = buildSessionCookie('token123', { secure: true });
-    expect(cookie).toContain('Secure');
-    expect(cookie).toContain('HttpOnly');
-    expect(cookie).toContain('SameSite=Lax');
+    expect(cookies).toHaveLength(2);
+    expect(cookies[0]).toContain(`${ACCESS_TOKEN_COOKIE_NAME}=access-token`);
+    expect(cookies[1]).toContain(`${REFRESH_TOKEN_COOKIE_NAME}=refresh-token`);
+    expect(cookies.join('\n')).toContain('HttpOnly');
+    expect(cookies.join('\n')).toContain('SameSite=Lax');
+    expect(cookies.join('\n')).toContain('Secure');
   });
 
   it('omits Secure for local development over http', () => {
-    const cookie = buildSessionCookie('token123', { secure: false });
-    expect(cookie).not.toContain('Secure');
+    const cookies = buildAuthCookies(
+      { access_token: 'access-token', refresh_token: 'refresh-token' },
+      { secure: false },
+    );
+    expect(cookies.join('\n')).not.toContain('Secure');
   });
 
-  it('expires the cookie immediately on logout', () => {
-    const cookie = buildExpiredSessionCookie({ secure: true });
-    expect(cookie).toContain('Max-Age=0');
-  });
-});
-
-describe('IP hashing', () => {
-  it('never stores the raw IP and is deterministic for the same pepper', async () => {
-    const hash1 = await hashIp('203.0.113.5', 'pepper-a');
-    const hash2 = await hashIp('203.0.113.5', 'pepper-a');
-    expect(hash1).toBe(hash2);
-    expect(hash1).not.toContain('203.0.113.5');
-  });
-
-  it('produces a different hash for a different pepper', async () => {
-    const hash1 = await hashIp('203.0.113.5', 'pepper-a');
-    const hash2 = await hashIp('203.0.113.5', 'pepper-b');
-    expect(hash1).not.toBe(hash2);
+  it('expires both auth cookies on logout', () => {
+    const cookies = buildExpiredAuthCookies({ secure: true });
+    expect(cookies).toHaveLength(2);
+    expect(cookies[0]).toContain(`${ACCESS_TOKEN_COOKIE_NAME}=`);
+    expect(cookies[1]).toContain(`${REFRESH_TOKEN_COOKIE_NAME}=`);
+    expect(cookies.join('\n')).toContain('Max-Age=0');
   });
 });

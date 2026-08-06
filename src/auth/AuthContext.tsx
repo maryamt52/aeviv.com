@@ -10,6 +10,12 @@ export interface AuthUser {
   role: Role;
 }
 
+export interface SignupResult {
+  requiresEmailVerification: boolean;
+  email: string;
+  message: string;
+}
+
 interface AuthState {
   user: AuthUser | null;
   status: 'loading' | 'authenticated' | 'unauthenticated';
@@ -22,7 +28,14 @@ interface AuthState {
     invitationToken?: string;
     termsAccepted: boolean;
     privacyConsent: boolean;
+  }) => Promise<SignupResult>;
+  confirmEmail: (input: {
+    tokenHash?: string;
+    type?: string;
+    accessToken?: string;
+    refreshToken?: string;
   }) => Promise<void>;
+  resendVerification: (email: string) => Promise<void>;
   logout: () => Promise<void>;
 }
 
@@ -69,7 +82,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       termsAccepted: boolean;
       privacyConsent: boolean;
     }) => {
-      const res = await api<{ user: AuthUser }>('/api/auth/signup', {
+      const res = await api<SignupResult>('/api/auth/signup', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      });
+      setUser(null);
+      setStatus('unauthenticated');
+      return res;
+    },
+    [],
+  );
+
+  const confirmEmail = useCallback(
+    async (input: { tokenHash?: string; type?: string; accessToken?: string; refreshToken?: string }) => {
+      const res = await api<{ user: AuthUser }>('/api/auth/confirm', {
         method: 'POST',
         body: JSON.stringify(input),
       });
@@ -79,6 +105,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [],
   );
 
+  const resendVerification = useCallback(async (email: string) => {
+    await api('/api/auth/resend-verification', {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+    });
+  }, []);
+
   const logout = useCallback(async () => {
     await api('/api/auth/logout', { method: 'POST' }).catch(() => undefined);
     setUser(null);
@@ -86,7 +119,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, status, login, signup, logout }}>
+    <AuthContext.Provider value={{ user, status, login, signup, confirmEmail, resendVerification, logout }}>
       {children}
     </AuthContext.Provider>
   );
