@@ -37,7 +37,7 @@ export function LoginPage() {
     setResending(true);
     try {
       await resendVerification(email);
-      setNotice('If this account is still unverified, a new verification link has been sent.');
+      setNotice('Verification link sent! Check your email inbox to verify your account.');
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Unable to resend verification email.');
     } finally {
@@ -49,15 +49,16 @@ export function LoginPage() {
     <main className="auth-shell">
       <form className="auth-card" onSubmit={handleSubmit} noValidate>
         <span className="eyebrow">AEVIV</span>
-        <h1>Welcome back</h1>
-        <p className="auth-subtitle">Log in to continue your coaching.</p>
+        <h1>Welcome Back</h1>
+        <p className="auth-subtitle">Log in to access your coaching portal.</p>
 
         <label className="field">
-          <span>Email</span>
+          <span>Email Address</span>
           <input
             type="email"
             required
             autoComplete="email"
+            placeholder="you@domain.com"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
           />
@@ -69,6 +70,7 @@ export function LoginPage() {
             type="password"
             required
             autoComplete="current-password"
+            placeholder="Enter your password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
           />
@@ -80,14 +82,14 @@ export function LoginPage() {
           </p>
         )}
         {needsVerification && (
-          <button type="button" className="secondary" disabled={resending || !email} onClick={() => void handleResendVerification()}>
-            {resending ? 'Sending...' : 'Resend verification email'}
+          <button type="button" className="secondary" disabled={resending || !email} onClick={() => void handleResendVerification()} style={{ marginBottom: '16px' }}>
+            {resending ? 'Sending...' : 'Resend Verification Email'}
           </button>
         )}
         {notice && <p className="success-message">{notice}</p>}
 
         <button type="submit" disabled={submitting}>
-          {submitting ? 'Logging in…' : 'Log in'}
+          {submitting ? 'Logging in…' : 'Log In'}
         </button>
 
         <p className="auth-switch">
