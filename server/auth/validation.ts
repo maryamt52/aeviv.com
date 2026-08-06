@@ -10,6 +10,7 @@ export const signupSchema = z.object({
     .max(256),
   fullName: z.string().trim().min(1).max(255),
   role: z.enum(['client', 'coach']),
+  invitationToken: z.string().trim().min(20).max(256).optional(),
   termsAccepted: z.literal(true, { error: 'You must accept the Terms of Service.' }),
   privacyConsent: z.literal(true, { error: 'You must accept the Privacy Policy.' }),
 });

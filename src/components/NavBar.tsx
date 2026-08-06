@@ -12,10 +12,7 @@ export function NavBar() {
       </div>
       <div className="nav-links">
         <NavLink to="/dashboard" className={({ isActive }) => (isActive ? 'active' : '')}>
-          Dashboard
-        </NavLink>
-        <NavLink to="/movement-lab" className={({ isActive }) => (isActive ? 'active' : '')}>
-          Movement Lab
+          Platform
         </NavLink>
       </div>
       <div className="nav-user">

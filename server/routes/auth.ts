@@ -1,8 +1,18 @@
 import { Hono } from 'hono';
 import { setCookie, deleteCookie, getCookie } from 'hono/cookie';
-import { eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import { getDb } from '../db/client';
-import { users, roles, sessions, auditLogs, coachProfiles, clientProfiles } from '../db/schema';
+import {
+  auditLogs,
+  clientFormAssignments,
+  clientInvitations,
+  clientProfiles,
+  coachClientRelationships,
+  coachProfiles,
+  roles,
+  sessions,
+  users,
+} from '../db/schema';
 import { hashPassword, verifyPassword } from '../auth/password';
 import {
   generateSessionToken,
@@ -16,6 +26,13 @@ import { rateLimit } from '../middleware/rateLimit';
 import type { Env } from '../types';
 
 const auth = new Hono<{ Bindings: Env; Variables: { user: AuthedUser } }>();
+
+async function hashToken(token: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
 
 async function recordAudit(
   db: ReturnType<typeof getDb>,
@@ -42,6 +59,33 @@ auth.post('/signup', rateLimit({ windowMs: 60_000, max: 10, keyPrefix: 'signup' 
   }
   const input = parsed.data;
   const db = getDb(c.env);
+  const now = new Date().toISOString();
+
+  const invitationHash =
+    input.role === 'client' && input.invitationToken
+      ? await hashToken(input.invitationToken)
+      : null;
+  const [invitation] = invitationHash
+    ? await db
+        .select()
+        .from(clientInvitations)
+        .where(
+          and(
+            eq(clientInvitations.tokenHash, invitationHash),
+            isNull(clientInvitations.consumedAt),
+          ),
+        )
+        .limit(1)
+    : [];
+
+  if (input.role === 'client') {
+    if (!invitation || new Date(invitation.expiresAt).getTime() <= Date.now()) {
+      return c.json({ error: 'Client accounts require a valid coach invitation.' }, 403);
+    }
+    if (invitation.email && invitation.email !== input.email) {
+      return c.json({ error: 'This invitation is for a different email address.' }, 403);
+    }
+  }
 
   const [existing] = await db.select({ id: users.id }).from(users).where(eq(users.email, input.email)).limit(1);
   if (existing) {
@@ -55,7 +99,6 @@ auth.post('/signup', rateLimit({ windowMs: 60_000, max: 10, keyPrefix: 'signup' 
     return c.json({ error: 'Server misconfiguration: role not seeded.' }, 500);
   }
 
-  const now = new Date().toISOString();
   const userId = crypto.randomUUID();
   const passwordHash = await hashPassword(input.password);
 
@@ -76,6 +119,37 @@ auth.post('/signup', rateLimit({ windowMs: 60_000, max: 10, keyPrefix: 'signup' 
     await db.insert(coachProfiles).values({ userId, createdAt: now, updatedAt: now });
   } else {
     await db.insert(clientProfiles).values({ userId, timezone: 'UTC', createdAt: now, updatedAt: now });
+    if (invitation) {
+      const relationshipId = crypto.randomUUID();
+      await db.insert(coachClientRelationships).values({
+        id: relationshipId,
+        coachId: invitation.coachId,
+        clientId: userId,
+        status: 'active',
+        startedAt: now,
+      });
+      await db
+        .update(clientInvitations)
+        .set({ consumedAt: now, consumedByUserId: userId })
+        .where(eq(clientInvitations.id, invitation.id));
+      await db.insert(auditLogs).values({
+        id: crypto.randomUUID(),
+        actorUserId: invitation.coachId,
+        action: 'coach.invitation_accepted',
+        targetType: 'coach_client_relationship',
+        targetId: relationshipId,
+        metadata: JSON.stringify({ clientId: userId, invitationId: invitation.id }),
+        createdAt: now,
+      });
+      await db.insert(clientFormAssignments).values({
+        id: crypto.randomUUID(),
+        templateId: 'form_parq_default',
+        coachId: invitation.coachId,
+        clientId: userId,
+        status: 'assigned',
+        assignedAt: now,
+      });
+    }
   }
 
   const token = generateSessionToken();

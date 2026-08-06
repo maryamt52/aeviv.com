@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react';
 import { cloudflare } from '@cloudflare/vite-plugin';
 
 export default defineConfig({
-  plugins: [react(), cloudflare()],
+  plugins: [react(), ...(process.env.VITEST ? [] : [cloudflare({ inspectorPort: false })])],
   worker: { format: 'es' },
   test: {
     environment: 'node',

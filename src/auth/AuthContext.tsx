@@ -19,6 +19,7 @@ interface AuthState {
     password: string;
     fullName: string;
     role: 'client' | 'coach';
+    invitationToken?: string;
     termsAccepted: boolean;
     privacyConsent: boolean;
   }) => Promise<void>;
@@ -64,6 +65,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       password: string;
       fullName: string;
       role: 'client' | 'coach';
+      invitationToken?: string;
       termsAccepted: boolean;
       privacyConsent: boolean;
     }) => {

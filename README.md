@@ -1,23 +1,40 @@
-# AEVIV movement engine
+# AEVIV coaching platform
 
-Browser-only, on-device bodyweight-squat assessment built with React, Vite,
-MediaPipe Pose Landmarker and a dedicated Web Worker.
+AEVIV is being shaped into an AI-assisted fitness and nutrition coaching
+platform for coaches and clients.
 
-## Implemented through §9 Step 9
+The current product direction ignores the movement-analysis prototype. The
+active platform focus is:
 
-1. Camera, worker inference, raw skeleton and FPS.
-2. Axis-convention scratch harness and device-verification log.
-3. Dual One Euro filter banks for rule accuracy and responsive phase detection.
-4. Pure geometry primitives and live debug metrics.
-5. Two-second neutral calibration and fixed body-scale normalization.
-6. Confidence/framing gates and lateral/anterior view validation.
-7. Hysteretic squat phase machine and legal-cycle rep counting.
-8. Declarative exercise schema and stateful rule engine.
-9. Seven view/phase-scoped squat rules with persistence and labelled fixtures.
+1. Exercise-video library powered by an external exercise API.
+2. Coach-reviewed program builder.
+3. Client workouts with video demos, sets, reps, RIR and substitutions.
+4. Wearable-connected adaptive macros based on yesterday's expenditure.
+5. Meal-photo macro estimation with client confirmation.
+6. Weekly check-in summaries and human-review flags.
+7. Lead assistant and content studio for coaches.
 
-Production hides diagnostic panels. Add `?debug=1` to the URL to show raw versus
-filtered landmarks, axis probe, confidence, view score, calibration, metrics,
-phase, rep count and active rule.
+The existing auth, role, session and coach/client relationship foundation is
+kept. Movement Lab code remains in the repository for now but is not exposed in
+navigation or product routes.
+
+## Current platform slice
+
+- `/api/exercises` returns normalized exercise records with `video` or `gif`
+  media.
+- `/api/programs` lets coaches create and list draft programs from selected
+  exercise media, or assign them to attached clients.
+- `/api/programs/client/today` returns the latest assigned program for a client.
+- Clients see forms first, wait after submission, and only get portal access
+  after a coach assigns a plan.
+- Coaches choose the client goal type: fat loss, maintenance, or muscle gain.
+- Clients can confirm daily exercise completion.
+- The coach dashboard includes an exercise search library and program builder.
+- The client dashboard shows assigned workout media only after the coach opens
+  the portal with a prepared plan.
+
+Seed data uses Wikimedia Commons WebM exercise demos so the MVP renders actual
+playable video while the production exercise provider is still being chosen.
 
 ## Commands
 

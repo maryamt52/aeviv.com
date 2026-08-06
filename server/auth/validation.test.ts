@@ -7,6 +7,7 @@ describe('signupSchema', () => {
     password: 'a-strong-password',
     fullName: 'Jamie Client',
     role: 'client' as const,
+    invitationToken: 'invite_token_with_enough_length',
     termsAccepted: true,
     privacyConsent: true,
   };
@@ -25,6 +26,15 @@ describe('signupSchema', () => {
   it('rejects an admin role from the public signup endpoint', () => {
     const result = signupSchema.safeParse({ ...valid, role: 'admin' });
     expect(result.success).toBe(false);
+  });
+
+  it('allows coach signup without an invitation token', () => {
+    const result = signupSchema.safeParse({
+      ...valid,
+      role: 'coach',
+      invitationToken: undefined,
+    });
+    expect(result.success).toBe(true);
   });
 
   it('rejects signup without terms acceptance', () => {

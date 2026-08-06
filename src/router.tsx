@@ -5,7 +5,6 @@ import { NavBar } from './components/NavBar';
 import { LoginPage } from './pages/LoginPage';
 import { SignupPage } from './pages/SignupPage';
 import { DashboardPage } from './pages/DashboardPage';
-import { MovementLabPage } from './pages/MovementLabPage';
 
 function RootRedirect() {
   const { status } = useAuth();
@@ -35,7 +34,6 @@ export function AppRouter() {
 
         <Route element={<ProtectedRoute />}>
           <Route path="/dashboard" element={<DashboardPage />} />
-          <Route path="/movement-lab" element={<MovementLabPage />} />
         </Route>
 
         <Route path="*" element={<NotFoundPage />} />

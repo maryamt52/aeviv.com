@@ -1,13 +1,17 @@
 import { useState, type FormEvent } from 'react';
-import { Link, Navigate } from 'react-router';
+import { Link, Navigate, useSearchParams } from 'react-router';
 import { useAuth, ApiError, type Role } from '../auth/AuthContext';
 
 export function SignupPage() {
   const { signup, status, user } = useAuth();
+  const [searchParams] = useSearchParams();
+  const invitationToken = searchParams.get('invite') ?? undefined;
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
-  const [role, setRole] = useState<Extract<Role, 'client' | 'coach'>>('client');
+  const [role, setRole] = useState<Extract<Role, 'client' | 'coach'>>(
+    invitationToken ? 'client' : 'coach',
+  );
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [privacyConsent, setPrivacyConsent] = useState(false);
   const [error, setError] = useState('');
@@ -20,7 +24,7 @@ export function SignupPage() {
     setError('');
     setSubmitting(true);
     try {
-      await signup({ email, password, fullName, role, termsAccepted, privacyConsent });
+      await signup({ email, password, fullName, role, invitationToken, termsAccepted, privacyConsent });
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Unable to create account.');
     } finally {
@@ -32,29 +36,30 @@ export function SignupPage() {
     <main className="auth-shell">
       <form className="auth-card" onSubmit={handleSubmit} noValidate>
         <span className="eyebrow">AEVIV</span>
-        <h1>Create your account</h1>
-        <p className="auth-subtitle">Coaching and being coached, in one place.</p>
+        <h1>{invitationToken ? 'Accept your coaching invitation' : 'Create your coach account'}</h1>
+        <p className="auth-subtitle">
+          {invitationToken
+            ? 'Complete your account, then your intake forms come first.'
+            : 'Client accounts are created from coach invitation links.'}
+        </p>
 
-        <div className="role-toggle" role="radiogroup" aria-label="Account type">
-          <button
-            type="button"
-            role="radio"
-            aria-checked={role === 'client'}
-            className={role === 'client' ? 'active' : ''}
-            onClick={() => setRole('client')}
-          >
-            I'm a client
-          </button>
-          <button
-            type="button"
-            role="radio"
-            aria-checked={role === 'coach'}
-            className={role === 'coach' ? 'active' : ''}
-            onClick={() => setRole('coach')}
-          >
-            I'm a coach
-          </button>
-        </div>
+        {invitationToken ? (
+          <div className="invite-note">
+            Client invitation detected. Your account will be linked to your coach.
+          </div>
+        ) : (
+          <div className="role-toggle" role="radiogroup" aria-label="Account type">
+            <button
+              type="button"
+              role="radio"
+              aria-checked={role === 'coach'}
+              className={role === 'coach' ? 'active' : ''}
+              onClick={() => setRole('coach')}
+            >
+              I'm a coach
+            </button>
+          </div>
+        )}
 
         <label className="field">
           <span>Full name</span>

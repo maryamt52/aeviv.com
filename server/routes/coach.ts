@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { eq, and } from 'drizzle-orm';
 import { getDb } from '../db/client';
-import { coachClientRelationships, users, roles, auditLogs } from '../db/schema';
+import { coachClientRelationships, users, roles, auditLogs, clientInvitations } from '../db/schema';
 import { requireAuth, requireRole, type AuthedUser } from '../auth/middleware';
 import type { Env } from '../types';
 
@@ -35,6 +35,20 @@ coach.get('/clients', async (c) => {
 const attachClientSchema = z.object({
   clientEmail: z.string().trim().toLowerCase().email(),
 });
+
+async function hashToken(token: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+function generateInviteToken(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(24));
+  return Array.from(bytes)
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
 
 // Attaches an existing client account to this coach. This intentionally does
 // NOT create accounts on the client's behalf — it links two accounts that
@@ -97,6 +111,41 @@ coach.post('/clients', async (c) => {
   });
 
   return c.json({ ok: true }, 201);
+});
+
+coach.post('/invitations', async (c) => {
+  const body = await c.req.json().catch(() => ({}));
+  const parsed = z.object({ email: z.string().trim().toLowerCase().email().optional() }).safeParse(body);
+  if (!parsed.success) return c.json({ error: 'Invalid input.' }, 400);
+
+  const db = getDb(c.env);
+  const coachId = c.get('user').id;
+  const token = generateInviteToken();
+  const now = new Date().toISOString();
+  const invitationId = crypto.randomUUID();
+  const expiresAt = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString();
+
+  await db.insert(clientInvitations).values({
+    id: invitationId,
+    coachId,
+    email: parsed.data.email ?? null,
+    tokenHash: await hashToken(token),
+    expiresAt,
+    createdAt: now,
+  });
+
+  await db.insert(auditLogs).values({
+    id: crypto.randomUUID(),
+    actorUserId: coachId,
+    action: 'coach.invitation_created',
+    targetType: 'client_invitation',
+    targetId: invitationId,
+    metadata: JSON.stringify({ email: parsed.data.email ?? null }),
+    createdAt: now,
+  });
+
+  const inviteUrl = `${new URL(c.req.url).origin}/signup?invite=${encodeURIComponent(token)}`;
+  return c.json({ invitation: { id: invitationId, email: parsed.data.email ?? null, expiresAt, inviteUrl } }, 201);
 });
 
 export default coach;
