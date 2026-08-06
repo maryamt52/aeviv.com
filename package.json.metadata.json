@@ -1,0 +1,4 @@
+{
+  "summary": "Updating package.json build script to run vite build directly so Cloudflare deployments complete cleanly.",
+  "updatedAt": "2026-08-06T23:24:48.464298Z"
+}
