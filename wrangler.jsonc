@@ -1,7 +1,7 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "aeviv",
-  "main": "server/index.ts",
+  "main": ".cloudflare/worker.js",
   "compatibility_date": "2026-07-27",
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": true,
@@ -14,9 +14,9 @@
     "not_found_handling": "single-page-application"
   },
   "routes": [
-  { "pattern": "aeviv.com", "custom_domain": true },
-  { "pattern": "www.aeviv.com", "custom_domain": true }
-],
+    { "pattern": "aeviv.com", "custom_domain": true },
+    { "pattern": "www.aeviv.com", "custom_domain": true }
+  ],
   "vars": {
     "APP_ENV": "production"
   }
