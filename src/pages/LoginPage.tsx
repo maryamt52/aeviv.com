@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Link, Navigate } from 'react-router';
+import { Navigate } from 'react-router';
 import { useAuth, ApiError } from '../auth/AuthContext';
 
 export function LoginPage() {
@@ -50,7 +50,7 @@ export function LoginPage() {
       <form className="auth-card" onSubmit={handleSubmit} noValidate>
         <span className="eyebrow">AEVIV</span>
         <h1>Welcome Back</h1>
-        <p className="auth-subtitle">Log in to access your coaching portal.</p>
+        <p className="auth-subtitle">Log in to access your coaching portal with Coach Mary.</p>
 
         <label className="field">
           <span>Email Address</span>
@@ -91,10 +91,6 @@ export function LoginPage() {
         <button type="submit" disabled={submitting}>
           {submitting ? 'Logging in…' : 'Log In'}
         </button>
-
-        <p className="auth-switch">
-          New to Aeviv? <Link to="/signup">Create an account</Link>
-        </p>
       </form>
     </main>
   );

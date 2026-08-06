@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router';
-import { useAuth, ApiError, type Role } from '../auth/AuthContext';
+import { useAuth, ApiError } from '../auth/AuthContext';
 
 export function SignupPage() {
   const { signup, status, user } = useAuth();
@@ -12,9 +12,6 @@ export function SignupPage() {
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [role] = useState<Extract<Role, 'client' | 'coach'>>(
-    invitationToken ? 'client' : 'coach',
-  );
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [privacyConsent, setPrivacyConsent] = useState(false);
   const [error, setError] = useState('');
@@ -35,7 +32,10 @@ export function SignupPage() {
     e.preventDefault();
     setError('');
 
-    // Field Validation Checks
+    if (!invitationToken) {
+      setError('Client registrations are strictly by invitation. Please use the personal link sent by Coach Mary.');
+      return;
+    }
     if (firstName.trim().length < 2) {
       setError('First name must be at least 2 characters.');
       return;
@@ -45,15 +45,11 @@ export function SignupPage() {
       return;
     }
     if (!phone.trim()) {
-      setError('Phone number is required for client account creation.');
+      setError('Phone number is required for client registration.');
       return;
     }
     if (!isPasswordValid) {
       setError('Password does not meet all security criteria.');
-      return;
-    }
-    if (role === 'client' && !invitationToken) {
-      setError('Client registrations are strictly by invitation. Please use the link sent by your coach.');
       return;
     }
 
@@ -64,7 +60,7 @@ export function SignupPage() {
         email,
         password,
         fullName,
-        role,
+        role: 'client',
         invitationToken,
         termsAccepted,
         privacyConsent,
@@ -77,6 +73,27 @@ export function SignupPage() {
     }
   }
 
+  // Strictly Block Public Signups without an Invitation Token
+  if (!invitationToken) {
+    return (
+      <main className="auth-shell">
+        <section className="auth-card">
+          <span className="eyebrow">EXCLUSIVE COACHING ACCESS</span>
+          <h1>Invitation Required</h1>
+          <p className="auth-subtitle">
+            Client registration on <strong>AEVIV</strong> is strictly by invitation only.
+          </p>
+          <div className="error-message" style={{ background: '#eff6ff', borderColor: '#bfdbfe', color: '#1e40af', margin: '20px 0' }}>
+            🔒 <strong>Private Portal:</strong> Please click the personal invitation link sent to your email or mobile phone by <strong>Coach Mary</strong> to complete registration.
+          </div>
+          <p className="auth-switch">
+            Already registered? <Link to="/login">Log In to Portal</Link>
+          </p>
+        </section>
+      </main>
+    );
+  }
+
   return (
     <main className="auth-shell">
       {verificationEmail ? (
@@ -87,7 +104,7 @@ export function SignupPage() {
             We sent a verification link to <strong>{verificationEmail}</strong>.
           </p>
           <div className="success-message">
-            ✉️ <strong>Verification Required:</strong> Your account is created! Please check your email and click the verification link before logging in.
+            ✉️ <strong>Verification Required:</strong> Account created! Please check your email and click the verification link before logging into Coach Mary's portal.
           </div>
           <p className="auth-switch">
             Already verified? <Link to="/login">Log In</Link>
@@ -96,24 +113,14 @@ export function SignupPage() {
       ) : (
         <form className="auth-card" onSubmit={handleSubmit} noValidate>
           <span className="eyebrow">AEVIV</span>
-          <h1>{invitationToken ? 'Accept Client Invitation' : 'Coach Account Sign Up'}</h1>
+          <h1>Accept Client Invitation</h1>
           <p className="auth-subtitle">
-            {invitationToken
-              ? 'Complete your profile to access your custom coaching program.'
-              : 'Coach portal registration. Client accounts require a coach invitation.'}
+            Complete your registration to connect with <strong>Coach Mary</strong>.
           </p>
 
-          {!invitationToken && (
-            <div className="error-message" style={{ background: '#eff6ff', borderColor: '#bfdbfe', color: '#1e40af' }}>
-              ℹ️ <strong>Client Registration Notice:</strong> Clients cannot register publicly. If you are a client, ask Coach Maryam for your personal invitation link.
-            </div>
-          )}
-
-          {invitationToken && (
-            <div className="success-message">
-              ✅ <strong>Invitation Linked:</strong> Your account will connect automatically to Coach Maryam.
-            </div>
-          )}
+          <div className="success-message" style={{ marginBottom: '20px' }}>
+            ✅ <strong>Invitation Verified:</strong> Your profile will be automatically linked to Coach Mary.
+          </div>
 
           <div className="form-grid-2">
             <label className="field">
@@ -219,7 +226,7 @@ export function SignupPage() {
             </p>
           )}
 
-          <button type="submit" disabled={submitting || (!invitationToken && role === 'client') || !isPasswordValid}>
+          <button type="submit" disabled={submitting || !isPasswordValid}>
             {submitting ? 'Creating account…' : 'Create Account'}
           </button>
 

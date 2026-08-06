@@ -1,5 +1,5 @@
 {
   "artifactType": "ARTIFACT_TYPE_OTHER",
-  "summary": "Writing LoginPage.tsx and SignupPage.tsx to cloned repository.",
-  "updatedAt": "2026-08-06T20:54:17.970997Z"
+  "summary": "Updating LoginPage.tsx to remove public create account link and refer to Coach Mary.",
+  "updatedAt": "2026-08-06T21:00:08.870174Z"
 }
