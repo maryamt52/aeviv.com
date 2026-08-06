@@ -1,5 +1,5 @@
 {
   "artifactType": "ARTIFACT_TYPE_OTHER",
-  "summary": "Updating LoginPage.tsx to remove public create account link and refer to Coach Mary.",
-  "updatedAt": "2026-08-06T21:00:08.870174Z"
+  "summary": "Updating LoginPage.tsx with Forgot Password functionality connected to Supabase auth.",
+  "updatedAt": "2026-08-06T22:25:01.861173Z"
 }
