@@ -1,0 +1,4 @@
+{
+  "summary": "Adding direct /api/auth/login and /api/auth/me endpoints directly to server/index.ts.",
+  "updatedAt": "2026-08-06T22:38:52.737895Z"
+}
