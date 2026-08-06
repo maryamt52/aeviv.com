@@ -13,7 +13,10 @@
     "binding": "ASSETS",
     "not_found_handling": "single-page-application"
   },
-  "routes": ["aeviv.com/*", "www.aeviv.com/*"],
+  "routes": [
+  { "pattern": "aeviv.com", "custom_domain": true },
+  { "pattern": "www.aeviv.com", "custom_domain": true }
+],
   "vars": {
     "APP_ENV": "production"
   }
