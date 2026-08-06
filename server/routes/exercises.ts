@@ -1,7 +1,5 @@
 import { Hono } from 'hono';
-import { like, or } from 'drizzle-orm';
-import { getDb } from '../db/client';
-import { exercises } from '../db/schema';
+import { supabaseService, parseJsonValue, type ExerciseRow } from '../db/supabase';
 import { requireAuth, type AuthedUser } from '../auth/middleware';
 import type { Env } from '../types';
 
@@ -25,55 +23,39 @@ const route = new Hono<{ Bindings: Env; Variables: { user: AuthedUser } }>();
 
 route.use('*', requireAuth);
 
-function parseInstructions(value: string): string[] {
-  try {
-    const parsed = JSON.parse(value);
-    return Array.isArray(parsed) ? parsed.map(String) : [];
-  } catch {
-    return [];
-  }
-}
-
-function toExercise(row: typeof exercises.$inferSelect): Exercise {
+export function toExercise(row: ExerciseRow): Exercise {
   return {
     id: row.id,
     provider: row.provider,
-    providerExerciseId: row.providerExerciseId,
+    providerExerciseId: row.provider_exercise_id,
     name: row.name,
-    bodyPart: row.bodyPart,
-    targetMuscle: row.targetMuscle,
+    bodyPart: row.body_part,
+    targetMuscle: row.target_muscle,
     equipment: row.equipment,
     difficulty: row.difficulty,
-    instructions: parseInstructions(row.instructions),
-    mediaType: row.mediaType,
-    mediaUrl: row.mediaUrl,
-    thumbnailUrl: row.thumbnailUrl,
+    instructions: parseJsonValue<string[]>(row.instructions, []),
+    mediaType: row.media_type,
+    mediaUrl: row.media_url,
+    thumbnailUrl: row.thumbnail_url,
     attribution: row.attribution,
   };
 }
 
 route.get('/', async (c) => {
-  const db = getDb(c.env);
+  const db = supabaseService(c.env);
   const query = c.req.query('q')?.trim();
-  const filter = query ? `%${query}%` : undefined;
+  let request = db.from('exercises').select('*').limit(40);
 
-  const rows = filter
-    ? await db
-        .select()
-        .from(exercises)
-        .where(
-          or(
-            like(exercises.name, filter),
-            like(exercises.targetMuscle, filter),
-            like(exercises.equipment, filter),
-            like(exercises.bodyPart, filter),
-          ),
-        )
-        .limit(40)
-    : await db.select().from(exercises).limit(40);
+  if (query) {
+    const escaped = query.replaceAll('%', '\\%').replaceAll('_', '\\_');
+    request = request.or(
+      `name.ilike.%${escaped}%,target_muscle.ilike.%${escaped}%,equipment.ilike.%${escaped}%,body_part.ilike.%${escaped}%`,
+    );
+  }
 
-  return c.json({ exercises: rows.map(toExercise) });
+  const { data, error } = await request.returns<ExerciseRow[]>();
+  if (error) return c.json({ error: 'Unable to load exercises.' }, 500);
+  return c.json({ exercises: (data ?? []).map(toExercise) });
 });
 
-export { toExercise };
 export default route;

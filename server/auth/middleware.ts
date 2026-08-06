@@ -1,65 +1,71 @@
 import type { Context, Next } from 'hono';
 import { getCookie } from 'hono/cookie';
-import { eq } from 'drizzle-orm';
-import { getDb } from '../db/client';
-import { sessions, users, roles } from '../db/schema';
-import { isSessionExpired, SESSION_COOKIE_NAME } from './session';
+import { ACCESS_TOKEN_COOKIE_NAME } from './session';
+import { supabaseAnon, supabaseService, type AppRole, type AppUserRow } from '../db/supabase';
 import type { Env } from '../types';
 
 export interface AuthedUser {
   id: string;
   email: string;
   fullName: string;
-  role: 'client' | 'coach' | 'admin';
+  role: AppRole;
 }
 
-type AuthedVariables = { user: AuthedUser };
+type AuthedVariables = { user: AuthedUser; accessToken: string };
 
 /**
- * Resolves the session cookie into an authenticated user and attaches it to
- * context. Returns 401 for missing/invalid/expired sessions. This is the
- * single point every protected route depends on — authorization is always
- * enforced server-side, never inferred from anything the client sends.
+ * Resolves the Supabase access token cookie into an authenticated user.
+ * Supabase Auth validates the JWT; the application profile supplies role and
+ * display metadata used by server-side authorization checks.
  */
 export async function requireAuth(
   c: Context<{ Bindings: Env; Variables: AuthedVariables }>,
   next: Next,
 ) {
-  const token = getCookie(c, SESSION_COOKIE_NAME);
-  if (!token) return c.json({ error: 'Not authenticated.' }, 401);
+  const accessToken = getCookie(c, ACCESS_TOKEN_COOKIE_NAME);
+  if (!accessToken) return c.json({ error: 'Not authenticated.' }, 401);
 
-  const db = getDb(c.env);
-  const [row] = await db
-    .select({
-      sessionId: sessions.id,
-      expiresAt: sessions.expiresAt,
-      userId: users.id,
-      email: users.email,
-      fullName: users.fullName,
-      roleName: roles.name,
-      deletedAt: users.deletedAt,
-    })
-    .from(sessions)
-    .innerJoin(users, eq(sessions.userId, users.id))
-    .innerJoin(roles, eq(users.roleId, roles.id))
-    .where(eq(sessions.id, token))
-    .limit(1);
-
-  if (!row || row.deletedAt || isSessionExpired(row.expiresAt)) {
+  const authClient = supabaseAnon(c.env);
+  const { data: authData, error: authError } = await authClient.auth.getUser(accessToken);
+  if (authError || !authData.user) {
     return c.json({ error: 'Session expired or invalid.' }, 401);
   }
 
+  const db = supabaseService(c.env);
+  const { data: profile, error: profileError } = await db
+    .from('app_users')
+    .select('id,email,full_name,role,deleted_at')
+    .eq('id', authData.user.id)
+    .maybeSingle<AppUserRow>();
+
+  if (profileError || !profile || profile.deleted_at) {
+    return c.json({ error: 'Session expired or invalid.' }, 401);
+  }
+  if (!profile.email_verified_at) {
+    if (authData.user.email_confirmed_at) {
+      const verifiedAt = authData.user.email_confirmed_at;
+      await db
+        .from('app_users')
+        .update({ email_verified_at: verifiedAt, updated_at: new Date().toISOString() })
+        .eq('id', profile.id);
+      profile.email_verified_at = verifiedAt;
+    } else {
+      return c.json({ error: 'Email verification required.' }, 403);
+    }
+  }
+
+  c.set('accessToken', accessToken);
   c.set('user', {
-    id: row.userId,
-    email: row.email,
-    fullName: row.fullName,
-    role: row.roleName,
+    id: profile.id,
+    email: profile.email,
+    fullName: profile.full_name,
+    role: profile.role,
   });
   return next();
 }
 
 /** Compose after requireAuth to restrict a route to specific roles. */
-export function requireRole(...allowed: Array<'client' | 'coach' | 'admin'>) {
+export function requireRole(...allowed: AppRole[]) {
   return async (c: Context<{ Variables: AuthedVariables }>, next: Next) => {
     const user = c.get('user');
     if (!allowed.includes(user.role)) {

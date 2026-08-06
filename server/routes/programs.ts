@@ -1,17 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { and, desc, eq, inArray } from 'drizzle-orm';
-import { getDb } from '../db/client';
-import {
-  auditLogs,
-  clientActivityEvents,
-  coachClientRelationships,
-  exercises,
-  programDays,
-  programExercises,
-  programs,
-  workoutCompletions,
-} from '../db/schema';
+import { supabaseService, type ExerciseRow } from '../db/supabase';
+import { canCoachManageClient } from '../auth/authorization';
 import { requireAuth, requireRole, type AuthedUser } from '../auth/middleware';
 import { toExercise, type Exercise } from './exercises';
 import type { Env } from '../types';
@@ -29,6 +19,35 @@ const createProgramSchema = z.object({
 const completionSchema = z.object({
   programExerciseId: z.string().trim().min(1),
 });
+
+interface ProgramRow {
+  id: string;
+  title: string;
+  goal: string;
+  goal_category: 'fat_loss' | 'maintenance' | 'muscle_gain' | null;
+  status: 'draft' | 'assigned' | 'archived';
+  client_id: string | null;
+  created_at: string;
+}
+
+interface ProgramDayRow {
+  id: string;
+  program_id: string;
+  day_number: number;
+  title: string;
+}
+
+interface ProgramExerciseRow {
+  id: string;
+  program_day_id: string;
+  exercise_id: string;
+  position: number;
+  sets: number;
+  reps: string;
+  rir: number | null;
+  rest_seconds: number | null;
+  notes: string | null;
+}
 
 interface ProgramExerciseView {
   id: string;
@@ -59,62 +78,57 @@ interface ProgramView {
 
 route.use('*', requireAuth);
 
-async function assertCoachOwnsClient(
-  db: ReturnType<typeof getDb>,
-  coachId: string,
-  clientId: string | null | undefined,
-) {
-  if (!clientId) return true;
-  const [relationship] = await db
-    .select({ id: coachClientRelationships.id })
-    .from(coachClientRelationships)
-    .where(
-      and(
-        eq(coachClientRelationships.coachId, coachId),
-        eq(coachClientRelationships.clientId, clientId),
-        eq(coachClientRelationships.status, 'active'),
-      ),
-    )
-    .limit(1);
-  return Boolean(relationship);
+async function assertCoachOwnsClient(env: Env, user: AuthedUser, clientId: string | null | undefined) {
+  if (!clientId) return canCoachManageClient(user, clientId, false);
+  const { data, error } = await supabaseService(env)
+    .from('coach_client_relationships')
+    .select('id')
+    .eq('coach_id', user.id)
+    .eq('client_id', clientId)
+    .eq('status', 'active')
+    .maybeSingle<{ id: string }>();
+  if (error) throw error;
+  return canCoachManageClient(user, clientId, Boolean(data));
 }
 
-async function hydratePrograms(
-  db: ReturnType<typeof getDb>,
-  programRows: Array<typeof programs.$inferSelect>,
-): Promise<ProgramView[]> {
+async function hydratePrograms(env: Env, programRows: ProgramRow[]): Promise<ProgramView[]> {
+  const db = supabaseService(env);
   const result: ProgramView[] = [];
 
   for (const program of programRows) {
-    const days = await db
-      .select()
-      .from(programDays)
-      .where(eq(programDays.programId, program.id));
+    const { data: days, error: dayError } = await db
+      .from('program_days')
+      .select('id,program_id,day_number,title')
+      .eq('program_id', program.id)
+      .order('day_number')
+      .returns<ProgramDayRow[]>();
+    if (dayError) throw dayError;
 
     const dayViews = [];
-    for (const day of days) {
-      const exerciseRows = await db
-        .select({
-          programExercise: programExercises,
-          exercise: exercises,
-        })
-        .from(programExercises)
-        .innerJoin(exercises, eq(programExercises.exerciseId, exercises.id))
-        .where(eq(programExercises.programDayId, day.id));
+    for (const day of days ?? []) {
+      const { data: exerciseRows, error: exerciseError } = await db
+        .from('program_exercises')
+        .select('id,program_day_id,exercise_id,position,sets,reps,rir,rest_seconds,notes,exercise:exercises(*)')
+        .eq('program_day_id', day.id)
+        .order('position');
+      if (exerciseError) throw exerciseError;
 
       dayViews.push({
         id: day.id,
-        dayNumber: day.dayNumber,
+        dayNumber: day.day_number,
         title: day.title,
-        exercises: exerciseRows.map((row) => ({
-          id: row.programExercise.id,
-          sets: row.programExercise.sets,
-          reps: row.programExercise.reps,
-          rir: row.programExercise.rir,
-          restSeconds: row.programExercise.restSeconds,
-          notes: row.programExercise.notes,
-          exercise: toExercise(row.exercise),
-        })),
+        exercises: (exerciseRows ?? []).map((row) => {
+          const exercise = Array.isArray(row.exercise) ? row.exercise[0] : row.exercise;
+          return {
+            id: row.id,
+            sets: row.sets,
+            reps: row.reps,
+            rir: row.rir,
+            restSeconds: row.rest_seconds,
+            notes: row.notes,
+            exercise: toExercise(exercise as ExerciseRow),
+          };
+        }),
       });
     }
 
@@ -122,10 +136,10 @@ async function hydratePrograms(
       id: program.id,
       title: program.title,
       goal: program.goal,
-      goalCategory: program.goalCategory,
+      goalCategory: program.goal_category,
       status: program.status,
-      clientId: program.clientId,
-      createdAt: program.createdAt,
+      clientId: program.client_id,
+      createdAt: program.created_at,
       days: dayViews,
     });
   }
@@ -134,16 +148,19 @@ async function hydratePrograms(
 }
 
 route.get('/', requireRole('coach', 'admin'), async (c) => {
-  const db = getDb(c.env);
-  const coachId = c.get('user').id;
-  const rows = await db
-    .select()
-    .from(programs)
-    .where(eq(programs.coachId, coachId))
-    .orderBy(desc(programs.createdAt))
-    .limit(20);
+  const db = supabaseService(c.env);
+  const user = c.get('user');
+  const coachId = user.id;
+  const { data, error } = await db
+    .from('programs')
+    .select('id,title,goal,goal_category,status,client_id,created_at')
+    .eq('coach_id', coachId)
+    .order('created_at', { ascending: false })
+    .limit(20)
+    .returns<ProgramRow[]>();
+  if (error) return c.json({ error: 'Unable to load programs.' }, 500);
 
-  return c.json({ programs: await hydratePrograms(db, rows) });
+  return c.json({ programs: await hydratePrograms(c.env, data ?? []) });
 });
 
 route.post('/', requireRole('coach', 'admin'), async (c) => {
@@ -151,21 +168,23 @@ route.post('/', requireRole('coach', 'admin'), async (c) => {
   const parsed = createProgramSchema.safeParse(body);
   if (!parsed.success) return c.json({ error: 'Invalid input.', issues: parsed.error.flatten() }, 400);
 
-  const db = getDb(c.env);
-  const coachId = c.get('user').id;
+  const db = supabaseService(c.env);
+  const user = c.get('user');
+  const coachId = user.id;
   const input = parsed.data;
   const clientId = input.clientId || null;
 
-  if (!(await assertCoachOwnsClient(db, coachId, clientId))) {
+  if (!(await assertCoachOwnsClient(c.env, user, clientId))) {
     return c.json({ error: 'Client is not attached to this coach.' }, 403);
   }
 
-  const selectedExercises = await db
-    .select({ id: exercises.id })
-    .from(exercises)
-    .where(inArray(exercises.id, input.exerciseIds));
-
-  if (selectedExercises.length !== new Set(input.exerciseIds).size) {
+  const { data: selectedExercises, error: exerciseError } = await db
+    .from('exercises')
+    .select('id')
+    .in('id', input.exerciseIds)
+    .returns<Array<{ id: string }>>();
+  if (exerciseError) return c.json({ error: 'Unable to validate exercises.' }, 500);
+  if ((selectedExercises ?? []).length !== new Set(input.exerciseIds).size) {
     return c.json({ error: 'One or more exercises were not found.' }, 404);
   }
 
@@ -174,99 +193,106 @@ route.post('/', requireRole('coach', 'admin'), async (c) => {
   const dayId = crypto.randomUUID();
   const status = clientId ? 'assigned' : 'draft';
 
-  await db.insert(programs).values({
+  const { error: programError } = await db.from('programs').insert({
     id: programId,
-    coachId,
-    clientId,
+    coach_id: coachId,
+    client_id: clientId,
     title: input.title,
     goal: input.goal,
-    goalCategory: input.goalCategory ?? null,
+    goal_category: input.goalCategory ?? null,
     status,
-    createdAt: now,
-    updatedAt: now,
+    created_at: now,
+    updated_at: now,
   });
+  if (programError) return c.json({ error: 'Unable to create program.' }, 500);
 
-  await db.insert(programDays).values({
+  await db.from('program_days').insert({
     id: dayId,
-    programId,
-    dayNumber: 1,
-    title: 'Day 1 · Coach review draft',
-    createdAt: now,
+    program_id: programId,
+    day_number: 1,
+    title: 'Day 1 - Coach review draft',
+    created_at: now,
   });
 
-  await db.insert(programExercises).values(
+  await db.from('program_exercises').insert(
     input.exerciseIds.map((exerciseId, index) => ({
       id: crypto.randomUUID(),
-      programDayId: dayId,
-      exerciseId,
+      program_day_id: dayId,
+      exercise_id: exerciseId,
       position: index + 1,
       sets: index === 0 ? 3 : 2,
       reps: index === 0 ? '8-10' : '10-12',
       rir: 2,
-      restSeconds: index === 0 ? 90 : 60,
+      rest_seconds: index === 0 ? 90 : 60,
       notes: 'Coach review required before delivery.',
-      createdAt: now,
+      created_at: now,
     })),
   );
 
-  await db.insert(auditLogs).values({
+  await db.from('audit_logs').insert({
     id: crypto.randomUUID(),
-    actorUserId: coachId,
+    actor_user_id: coachId,
     action: 'program.created',
-    targetType: 'program',
-    targetId: programId,
-    metadata: JSON.stringify({
+    target_type: 'program',
+    target_id: programId,
+    metadata: {
       status,
       exerciseCount: input.exerciseIds.length,
       clientId,
       goalCategory: input.goalCategory ?? null,
-    }),
-    createdAt: now,
+    },
+    created_at: now,
   });
+
   if (clientId) {
-    await db.insert(clientActivityEvents).values({
+    await db.from('client_activity_events').insert({
       id: crypto.randomUUID(),
-      clientId,
-      coachId,
-      eventType: 'program_assigned',
-      sourceId: programId,
-      metadata: JSON.stringify({
+      client_id: clientId,
+      coach_id: coachId,
+      event_type: 'program_assigned',
+      source_id: programId,
+      metadata: {
         title: input.title,
         goalCategory: input.goalCategory ?? null,
         exerciseCount: input.exerciseIds.length,
-      }),
-      occurredAt: now,
+      },
+      occurred_at: now,
     });
   }
 
-  const [created] = await db.select().from(programs).where(eq(programs.id, programId)).limit(1);
-  const [program] = await hydratePrograms(db, [created]);
+  const { data: created, error: loadError } = await db
+    .from('programs')
+    .select('id,title,goal,goal_category,status,client_id,created_at')
+    .eq('id', programId)
+    .single<ProgramRow>();
+  if (loadError) return c.json({ error: 'Program created but could not be loaded.' }, 500);
+  const [program] = await hydratePrograms(c.env, [created]);
   return c.json({ program }, 201);
 });
 
 route.get('/client/today', requireRole('client'), async (c) => {
-  const db = getDb(c.env);
+  const db = supabaseService(c.env);
   const clientId = c.get('user').id;
-  const rows = await db
-    .select()
-    .from(programs)
-    .where(and(eq(programs.clientId, clientId), eq(programs.status, 'assigned')))
-    .orderBy(desc(programs.createdAt))
-    .limit(1);
+  const { data, error } = await db
+    .from('programs')
+    .select('id,title,goal,goal_category,status,client_id,created_at')
+    .eq('client_id', clientId)
+    .eq('status', 'assigned')
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .returns<ProgramRow[]>();
+  if (error) return c.json({ error: 'Unable to load today program.' }, 500);
 
-  const [program] = await hydratePrograms(db, rows);
+  const [program] = await hydratePrograms(c.env, data ?? []);
   if (program) {
     const today = new Date().toISOString().slice(0, 10);
-    const completions = await db
-      .select({ programExerciseId: workoutCompletions.programExerciseId })
-      .from(workoutCompletions)
-      .where(
-        and(
-          eq(workoutCompletions.clientId, clientId),
-          eq(workoutCompletions.completedForDate, today),
-        ),
-      );
-    const completedIds = new Set(completions.map((completion) => completion.programExerciseId));
+    const { data: completions } = await db
+      .from('workout_completions')
+      .select('program_exercise_id')
+      .eq('client_id', clientId)
+      .eq('completed_for_date', today)
+      .returns<Array<{ program_exercise_id: string }>>();
+    const completedIds = new Set((completions ?? []).map((completion) => completion.program_exercise_id));
     program.days = program.days.map((day) => ({
       ...day,
       exercises: day.exercises.map((item) => ({
@@ -283,60 +309,53 @@ route.post('/client/completions', requireRole('client'), async (c) => {
   const parsed = completionSchema.safeParse(body);
   if (!parsed.success) return c.json({ error: 'Invalid input.' }, 400);
 
-  const db = getDb(c.env);
+  const db = supabaseService(c.env);
   const clientId = c.get('user').id;
-  const [row] = await db
-    .select({ programExerciseId: programExercises.id })
-    .from(programExercises)
-    .innerJoin(programDays, eq(programExercises.programDayId, programDays.id))
-    .innerJoin(programs, eq(programDays.programId, programs.id))
-    .where(
-      and(
-        eq(programExercises.id, parsed.data.programExerciseId),
-        eq(programs.clientId, clientId),
-        eq(programs.status, 'assigned'),
-      ),
-    )
-    .limit(1);
+  const { data: row, error: assignedError } = await db
+    .from('program_exercises')
+    .select('id,day:program_days(program:programs(client_id,status))')
+    .eq('id', parsed.data.programExerciseId)
+    .maybeSingle();
+  if (assignedError) return c.json({ error: 'Unable to complete exercise.' }, 500);
 
-  if (!row) return c.json({ error: 'Exercise is not assigned to this client.' }, 404);
+  const day = Array.isArray(row?.day) ? row?.day[0] : row?.day;
+  const program = Array.isArray(day?.program) ? day?.program[0] : day?.program;
+  if (!row || !program || program.client_id !== clientId || program.status !== 'assigned') {
+    return c.json({ error: 'Exercise is not assigned to this client.' }, 404);
+  }
 
   const now = new Date();
   const completedForDate = now.toISOString().slice(0, 10);
-  const [existingCompletion] = await db
-    .select({ id: workoutCompletions.id })
-    .from(workoutCompletions)
-    .where(
-      and(
-        eq(workoutCompletions.programExerciseId, row.programExerciseId),
-        eq(workoutCompletions.clientId, clientId),
-        eq(workoutCompletions.completedForDate, completedForDate),
-      ),
-    )
-    .limit(1);
-
+  const { data: existingCompletion, error: existingError } = await db
+    .from('workout_completions')
+    .select('id')
+    .eq('program_exercise_id', row.id)
+    .eq('client_id', clientId)
+    .eq('completed_for_date', completedForDate)
+    .maybeSingle<{ id: string }>();
+  if (existingError) return c.json({ error: 'Unable to complete exercise.' }, 500);
   if (existingCompletion) {
     return c.json({ ok: true, completedForDate, alreadyCompleted: true });
   }
 
-  await db
-    .insert(workoutCompletions)
-    .values({
-      id: crypto.randomUUID(),
-      programExerciseId: row.programExerciseId,
-      clientId,
-      completedForDate,
-      completedAt: now.toISOString(),
-    })
-    .onConflictDoNothing();
-  await db.insert(clientActivityEvents).values({
+  const completionId = crypto.randomUUID();
+  const { error: insertError } = await db.from('workout_completions').insert({
+    id: completionId,
+    program_exercise_id: row.id,
+    client_id: clientId,
+    completed_for_date: completedForDate,
+    completed_at: now.toISOString(),
+  });
+  if (insertError) return c.json({ error: 'Unable to complete exercise.' }, 500);
+
+  await db.from('client_activity_events').insert({
     id: crypto.randomUUID(),
-    clientId,
-    coachId: null,
-    eventType: 'exercise_completed',
-    sourceId: row.programExerciseId,
-    metadata: JSON.stringify({ completedForDate }),
-    occurredAt: now.toISOString(),
+    client_id: clientId,
+    coach_id: null,
+    event_type: 'exercise_completed',
+    source_id: row.id,
+    metadata: { completedForDate },
+    occurred_at: now.toISOString(),
   });
 
   return c.json({ ok: true, completedForDate }, 201);

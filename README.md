@@ -14,9 +14,9 @@ active platform focus is:
 6. Weekly check-in summaries and human-review flags.
 7. Lead assistant and content studio for coaches.
 
-The existing auth, role, session and coach/client relationship foundation is
-kept. Movement Lab code remains in the repository for now but is not exposed in
-navigation or product routes.
+Authentication and data storage now use Supabase Auth, Supabase PostgreSQL and
+Supabase Storage. Movement Lab code remains in the repository for now but is not
+exposed in navigation or product routes.
 
 ## Current platform slice
 
@@ -43,6 +43,24 @@ npm install
 npm test
 npm run build
 ```
+
+## Supabase setup
+
+Apply the SQL migration in `supabase/migrations/0001_initial.sql` to a Supabase
+project before running the app against real data. The migration creates the
+PostgreSQL tables, Row Level Security policies, seed form/exercise data, and the
+private `meal-photos` storage bucket.
+
+For local development, copy `.dev.vars.example` to `.dev.vars` and set:
+
+```bash
+SUPABASE_URL=...
+SUPABASE_ANON_KEY=...
+SUPABASE_SERVICE_ROLE_KEY=...
+```
+
+For Cloudflare Workers, add the same values as Worker vars/secrets. Never commit
+real Supabase keys.
 
 See `VALIDATION.md` for the exact automated evidence and the device/video checks
 that cannot honestly be certified in a headless build environment.

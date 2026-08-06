@@ -1,8 +1,6 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { eq, and } from 'drizzle-orm';
-import { getDb } from '../db/client';
-import { coachClientRelationships, users, roles, auditLogs, clientInvitations } from '../db/schema';
+import { supabaseService } from '../db/supabase';
 import { requireAuth, requireRole, type AuthedUser } from '../auth/middleware';
 import type { Env } from '../types';
 
@@ -11,25 +9,29 @@ const coach = new Hono<{ Bindings: Env; Variables: { user: AuthedUser } }>();
 coach.use('*', requireAuth, requireRole('coach', 'admin'));
 
 coach.get('/clients', async (c) => {
-  const db = getDb(c.env);
+  const db = supabaseService(c.env);
   const coachId = c.get('user').id;
 
-  const rows = await db
-    .select({
-      relationshipId: coachClientRelationships.id,
-      status: coachClientRelationships.status,
-      startedAt: coachClientRelationships.startedAt,
-      clientId: users.id,
-      email: users.email,
-      fullName: users.fullName,
-    })
-    .from(coachClientRelationships)
-    .innerJoin(users, eq(coachClientRelationships.clientId, users.id))
-    .where(
-      and(eq(coachClientRelationships.coachId, coachId), eq(coachClientRelationships.status, 'active')),
-    );
+  const { data, error } = await db
+    .from('coach_client_relationships')
+    .select('id,status,started_at,client:app_users!coach_client_relationships_client_id_fkey(id,email,full_name)')
+    .eq('coach_id', coachId)
+    .eq('status', 'active');
+  if (error) return c.json({ error: 'Unable to load clients.' }, 500);
 
-  return c.json({ clients: rows });
+  return c.json({
+    clients: (data ?? []).map((row) => {
+      const client = Array.isArray(row.client) ? row.client[0] : row.client;
+      return {
+        relationshipId: row.id,
+        status: row.status,
+        startedAt: row.started_at,
+        clientId: client.id,
+        email: client.email,
+        fullName: client.full_name,
+      };
+    }),
+  });
 });
 
 const attachClientSchema = z.object({
@@ -50,64 +52,53 @@ function generateInviteToken(): string {
     .join('');
 }
 
-// Attaches an existing client account to this coach. This intentionally does
-// NOT create accounts on the client's behalf — it links two accounts that
-// both already opted in by registering. A proper invite-by-email flow (for
-// clients who don't have an account yet) is n8n/email-integration work
-// (Milestone 8) and is not faked here.
 coach.post('/clients', async (c) => {
   const body = await c.req.json().catch(() => null);
   const parsed = attachClientSchema.safeParse(body);
   if (!parsed.success) return c.json({ error: 'Invalid input.' }, 400);
 
-  const db = getDb(c.env);
+  const db = supabaseService(c.env);
   const coachId = c.get('user').id;
 
-  const [clientRow] = await db
-    .select({ id: users.id, roleName: roles.name })
-    .from(users)
-    .innerJoin(roles, eq(users.roleId, roles.id))
-    .where(eq(users.email, parsed.data.clientEmail))
-    .limit(1);
-
-  if (!clientRow || clientRow.roleName !== 'client') {
+  const { data: clientRow, error: clientError } = await db
+    .from('app_users')
+    .select('id,role')
+    .eq('email', parsed.data.clientEmail)
+    .maybeSingle<{ id: string; role: string }>();
+  if (clientError) return c.json({ error: 'Unable to attach client.' }, 500);
+  if (!clientRow || clientRow.role !== 'client') {
     return c.json({ error: 'No client account found with that email.' }, 404);
   }
 
-  const [existing] = await db
-    .select({ id: coachClientRelationships.id })
-    .from(coachClientRelationships)
-    .where(
-      and(
-        eq(coachClientRelationships.coachId, coachId),
-        eq(coachClientRelationships.clientId, clientRow.id),
-        eq(coachClientRelationships.status, 'active'),
-      ),
-    )
-    .limit(1);
-
-  if (existing) {
-    return c.json({ error: 'This client is already on your list.' }, 409);
-  }
+  const { data: existing, error: existingError } = await db
+    .from('coach_client_relationships')
+    .select('id')
+    .eq('coach_id', coachId)
+    .eq('client_id', clientRow.id)
+    .eq('status', 'active')
+    .maybeSingle<{ id: string }>();
+  if (existingError) return c.json({ error: 'Unable to attach client.' }, 500);
+  if (existing) return c.json({ error: 'This client is already on your list.' }, 409);
 
   const now = new Date().toISOString();
   const relationshipId = crypto.randomUUID();
-  await db.insert(coachClientRelationships).values({
+  const { error: insertError } = await db.from('coach_client_relationships').insert({
     id: relationshipId,
-    coachId,
-    clientId: clientRow.id,
+    coach_id: coachId,
+    client_id: clientRow.id,
     status: 'active',
-    startedAt: now,
+    started_at: now,
   });
+  if (insertError) return c.json({ error: 'Unable to attach client.' }, 500);
 
-  await db.insert(auditLogs).values({
+  await db.from('audit_logs').insert({
     id: crypto.randomUUID(),
-    actorUserId: coachId,
+    actor_user_id: coachId,
     action: 'coach.client_attached',
-    targetType: 'coach_client_relationship',
-    targetId: relationshipId,
-    metadata: JSON.stringify({ clientId: clientRow.id }),
-    createdAt: now,
+    target_type: 'coach_client_relationship',
+    target_id: relationshipId,
+    metadata: { clientId: clientRow.id },
+    created_at: now,
   });
 
   return c.json({ ok: true }, 201);
@@ -118,30 +109,31 @@ coach.post('/invitations', async (c) => {
   const parsed = z.object({ email: z.string().trim().toLowerCase().email().optional() }).safeParse(body);
   if (!parsed.success) return c.json({ error: 'Invalid input.' }, 400);
 
-  const db = getDb(c.env);
+  const db = supabaseService(c.env);
   const coachId = c.get('user').id;
   const token = generateInviteToken();
   const now = new Date().toISOString();
   const invitationId = crypto.randomUUID();
   const expiresAt = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString();
 
-  await db.insert(clientInvitations).values({
+  const { error } = await db.from('client_invitations').insert({
     id: invitationId,
-    coachId,
+    coach_id: coachId,
     email: parsed.data.email ?? null,
-    tokenHash: await hashToken(token),
-    expiresAt,
-    createdAt: now,
+    token_hash: await hashToken(token),
+    expires_at: expiresAt,
+    created_at: now,
   });
+  if (error) return c.json({ error: 'Unable to create invitation.' }, 500);
 
-  await db.insert(auditLogs).values({
+  await db.from('audit_logs').insert({
     id: crypto.randomUUID(),
-    actorUserId: coachId,
+    actor_user_id: coachId,
     action: 'coach.invitation_created',
-    targetType: 'client_invitation',
-    targetId: invitationId,
-    metadata: JSON.stringify({ email: parsed.data.email ?? null }),
-    createdAt: now,
+    target_type: 'client_invitation',
+    target_id: invitationId,
+    metadata: { email: parsed.data.email ?? null },
+    created_at: now,
   });
 
   const inviteUrl = `${new URL(c.req.url).origin}/signup?invite=${encodeURIComponent(token)}`;

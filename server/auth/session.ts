@@ -1,45 +1,29 @@
-const SESSION_TOKEN_BYTES = 32;
-export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
-export const SESSION_COOKIE_NAME = 'aeviv_session';
+export const ACCESS_TOKEN_COOKIE_NAME = 'aeviv_access_token';
+export const REFRESH_TOKEN_COOKIE_NAME = 'aeviv_refresh_token';
 
-/** Random, unguessable session token. Not a JWT: sessions are server-revocable. */
-export function generateSessionToken(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(SESSION_TOKEN_BYTES));
-  return Array.from(bytes)
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
+const ACCESS_TOKEN_TTL_SECONDS = 60 * 60;
+const REFRESH_TOKEN_TTL_SECONDS = 30 * 24 * 60 * 60;
+
+function cookieAttrs(secure: boolean, maxAgeSeconds: number) {
+  const attrs = ['Path=/', 'HttpOnly', 'SameSite=Lax', `Max-Age=${maxAgeSeconds}`];
+  if (secure) attrs.push('Secure');
+  return attrs.join('; ');
 }
 
-export function sessionExpiryFromNow(now: Date = new Date()): Date {
-  return new Date(now.getTime() + SESSION_TTL_MS);
-}
-
-export function isSessionExpired(expiresAtIso: string, now: Date = new Date()): boolean {
-  return new Date(expiresAtIso).getTime() <= now.getTime();
-}
-
-export function buildSessionCookie(token: string, opts: { secure: boolean }): string {
-  const attrs = [
-    `${SESSION_COOKIE_NAME}=${token}`,
-    'Path=/',
-    'HttpOnly',
-    'SameSite=Lax',
-    `Max-Age=${Math.floor(SESSION_TTL_MS / 1000)}`,
+export function buildAuthCookies(
+  session: { access_token: string; refresh_token: string; expires_in?: number },
+  opts: { secure: boolean },
+): string[] {
+  const accessTtl = session.expires_in ?? ACCESS_TOKEN_TTL_SECONDS;
+  return [
+    `${ACCESS_TOKEN_COOKIE_NAME}=${session.access_token}; ${cookieAttrs(opts.secure, accessTtl)}`,
+    `${REFRESH_TOKEN_COOKIE_NAME}=${session.refresh_token}; ${cookieAttrs(opts.secure, REFRESH_TOKEN_TTL_SECONDS)}`,
   ];
-  if (opts.secure) attrs.push('Secure');
-  return attrs.join('; ');
 }
 
-export function buildExpiredSessionCookie(opts: { secure: boolean }): string {
-  const attrs = [`${SESSION_COOKIE_NAME}=`, 'Path=/', 'HttpOnly', 'SameSite=Lax', 'Max-Age=0'];
-  if (opts.secure) attrs.push('Secure');
-  return attrs.join('; ');
-}
-
-/** SHA-256 hash of the caller's IP, so raw IPs are never persisted. */
-export async function hashIp(ip: string, pepper: string): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${pepper}:${ip}`));
-  return Array.from(new Uint8Array(digest))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
+export function buildExpiredAuthCookies(opts: { secure: boolean }): string[] {
+  return [
+    `${ACCESS_TOKEN_COOKIE_NAME}=; ${cookieAttrs(opts.secure, 0)}`,
+    `${REFRESH_TOKEN_COOKIE_NAME}=; ${cookieAttrs(opts.secure, 0)}`,
+  ];
 }

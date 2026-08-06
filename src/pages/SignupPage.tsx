@@ -15,6 +15,7 @@ export function SignupPage() {
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [privacyConsent, setPrivacyConsent] = useState(false);
   const [error, setError] = useState('');
+  const [verificationEmail, setVerificationEmail] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   if (status === 'authenticated' && user) return <Navigate to="/dashboard" replace />;
@@ -24,7 +25,8 @@ export function SignupPage() {
     setError('');
     setSubmitting(true);
     try {
-      await signup({ email, password, fullName, role, invitationToken, termsAccepted, privacyConsent });
+      const result = await signup({ email, password, fullName, role, invitationToken, termsAccepted, privacyConsent });
+      setVerificationEmail(result.email);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Unable to create account.');
     } finally {
@@ -34,7 +36,20 @@ export function SignupPage() {
 
   return (
     <main className="auth-shell">
-      <form className="auth-card" onSubmit={handleSubmit} noValidate>
+      {verificationEmail ? (
+        <section className="auth-card">
+          <span className="eyebrow">VERIFY EMAIL</span>
+          <h1>Check your inbox</h1>
+          <p className="auth-subtitle">
+            We sent a verification link to {verificationEmail}. Verify your email before logging in.
+          </p>
+          <p className="success-message">Your account is created, but it is not active until email verification is complete.</p>
+          <p className="auth-switch">
+            Already verified? <Link to="/login">Log in</Link>
+          </p>
+        </section>
+      ) : (
+        <form className="auth-card" onSubmit={handleSubmit} noValidate>
         <span className="eyebrow">AEVIV</span>
         <h1>{invitationToken ? 'Accept your coaching invitation' : 'Create your coach account'}</h1>
         <p className="auth-subtitle">
@@ -128,7 +143,8 @@ export function SignupPage() {
         <p className="auth-switch">
           Already have an account? <Link to="/login">Log in</Link>
         </p>
-      </form>
+        </form>
+      )}
     </main>
   );
 }

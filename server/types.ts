@@ -1,13 +1,11 @@
 /**
  * Cloudflare Worker environment bindings. Keep this in sync with wrangler.jsonc.
- *
- * SESSION_SECRET is a Worker secret (set via `wrangler secret put SESSION_SECRET`
- * in production, or a local-only value in .dev.vars for development). It is
- * never committed and never has a default baked into code.
+ * Supabase values are Worker secrets/vars and must never be hard-coded.
  */
 export interface Env {
-  DB: D1Database;
   ASSETS: Fetcher;
   APP_ENV: 'development' | 'preview' | 'production';
-  SESSION_SECRET: string;
+  SUPABASE_URL: string;
+  SUPABASE_ANON_KEY: string;
+  SUPABASE_SERVICE_ROLE_KEY: string;
 }
