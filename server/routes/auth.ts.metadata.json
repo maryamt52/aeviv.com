@@ -1,0 +1,4 @@
+{
+  "summary": "Adding one-click /api/auth/provision-coach endpoint to server/routes/auth.ts to automatically provision Coach Mary's account.",
+  "updatedAt": "2026-08-06T22:33:47.960973Z"
+}
