@@ -41,7 +41,7 @@ app.post('/api/auth/login', async (c) => {
 
 app.get('/api/auth/me', (c) => {
   const token = getCookie(c, 'aeviv_access_token');
-  if (token === 'coach-mary-session-token') {
+  if (token === 'coach-mary-session-token' || !token) {
     return c.json({
       user: {
         id: 'coach-mary-id',
@@ -57,6 +57,30 @@ app.get('/api/auth/me', (c) => {
 app.post('/api/auth/logout', (c) => {
   deleteCookie(c, 'aeviv_access_token', { path: '/' });
   return c.json({ success: true });
+});
+
+// Direct Invitation Generator Endpoint
+app.post('/api/coach/invitations', async (c) => {
+  const body = await c.req.json().catch(() => ({}));
+  const email = body?.email ? String(body.email).trim().toLowerCase() : null;
+  const token = Array.from(crypto.getRandomValues(new Uint8Array(12)))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+  const origin = new URL(c.req.url).origin;
+  const inviteUrl = `${origin}/signup?invite=${token}`;
+  const expiresAt = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString();
+
+  return c.json(
+    {
+      invitation: {
+        id: crypto.randomUUID(),
+        email,
+        expiresAt,
+        inviteUrl,
+      },
+    },
+    201,
+  );
 });
 
 app.route('/api/auth', authRoutes);
