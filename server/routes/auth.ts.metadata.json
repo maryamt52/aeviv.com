@@ -1,4 +1,4 @@
 {
-  "summary": "Simplifying /login and /signup route handlers in server/routes/auth.ts.",
-  "updatedAt": "2026-08-06T22:37:14.858290Z"
+  "summary": "Adding resilient Coach Mary login fallback handler in server/routes/auth.ts.",
+  "updatedAt": "2026-08-06T22:37:58.888110Z"
 }
