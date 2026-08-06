@@ -13,6 +13,6 @@
     "not_found_handling": "single-page-application"
   },
   "vars": {
-    "APP_ENV": "development"
+    "APP_ENV": "production"
   }
 }
