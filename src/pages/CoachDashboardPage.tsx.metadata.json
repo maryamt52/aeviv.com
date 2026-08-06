@@ -1,4 +1,4 @@
 {
-  "summary": "Updating CoachDashboardPage.tsx modal to collect Client Name and Email, send automatic email invite, and display confirmation message.",
-  "updatedAt": "2026-08-06T23:29:58.500238Z"
+  "summary": "Updating email invitation text in CoachDashboardPage.tsx to match Coach Mary's exact phrasing.",
+  "updatedAt": "2026-08-06T23:35:56.482366Z"
 }

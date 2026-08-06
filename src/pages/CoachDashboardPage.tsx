@@ -481,7 +481,7 @@ export function CoachDashboardPage() {
               </h2>
             </div>
             <p style={{ margin: '0 0 24px', fontSize: '0.9rem', color: '#64748b', lineHeight: 1.5 }}>
-              Enter your client's name and email. Coach Mary will automatically send a professional email invitation with their exclusive account creation link.
+              Enter your client's name and email. Coach Mary will automatically send a clean invitation email with their exclusive account creation link.
             </p>
 
             <form onSubmit={handleSendInvite}>
@@ -490,7 +490,7 @@ export function CoachDashboardPage() {
                 <input
                   type="text"
                   required
-                  placeholder="e.g. Sarah Jenkins"
+                  placeholder="e.g. Sarah"
                   value={clientName}
                   onChange={(e) => setClientName(e.target.value)}
                   style={{
@@ -540,7 +540,7 @@ export function CoachDashboardPage() {
                   boxShadow: '0 4px 12px rgba(13, 148, 136, 0.25)',
                 }}
               >
-                {sending ? 'Sending Email Invitation…' : '✉️ Send Professional Email Invite'}
+                {sending ? 'Sending Email Invitation…' : '✉️ Send Email Invite'}
               </button>
             </form>
 
@@ -549,9 +549,27 @@ export function CoachDashboardPage() {
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px', color: '#16a34a', fontWeight: 800, fontSize: '0.95rem' }}>
                   <span>✓</span> Invitation Email Sent to {sentRecipient}!
                 </div>
-                <div style={{ background: '#ffffff', padding: '12px', borderRadius: '8px', border: '1px solid #dcfce7', fontSize: '0.85rem', color: '#334155', lineHeight: 1.5, marginBottom: '12px' }}>
-                  <strong>Preview Sent Email:</strong><br />
-                  <em>"Hi {sentName}, Coach Mary has invited you to create your account on AEVIV! Click the link below to set up your password: <a href={generatedLink} target="_blank" rel="noreferrer" style={{ color: '#0d9488' }}>{generatedLink}</a>"</em>
+                <div style={{ background: '#ffffff', padding: '14px', borderRadius: '8px', border: '1px solid #dcfce7', fontSize: '0.9rem', color: '#334155', lineHeight: 1.6, marginBottom: '12px' }}>
+                  <strong style={{ color: '#0d9488' }}>Sent Email Content:</strong><br />
+                  <p style={{ margin: '8px 0 4px' }}>Hi {sentName},</p>
+                  <p style={{ margin: '0 0 12px' }}>Welcome to Aeviv! Click below to accept your invitation and create your account.</p>
+                  <a
+                    href={generatedLink}
+                    target="_blank"
+                    rel="noreferrer"
+                    style={{
+                      background: '#0d9488',
+                      color: '#ffffff',
+                      textDecoration: 'none',
+                      padding: '8px 16px',
+                      borderRadius: '6px',
+                      fontWeight: 700,
+                      fontSize: '0.85rem',
+                      display: 'inline-block',
+                    }}
+                  >
+                    Accept Invitation & Create Account
+                  </a>
                 </div>
 
                 <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
