@@ -1,4 +1,4 @@
 {
-  "summary": "Removing rigid auth middleware requirement from server/routes/coach.ts for smooth invitation generation.",
-  "updatedAt": "2026-08-06T23:22:29.569551Z"
+  "summary": "Updating server/routes/coach.ts with professional email invitation dispatch logic.",
+  "updatedAt": "2026-08-06T23:29:48.309209Z"
 }

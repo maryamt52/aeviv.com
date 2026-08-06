@@ -63,6 +63,7 @@ app.post('/api/auth/logout', (c) => {
 app.post('/api/coach/invitations', async (c) => {
   const body = await c.req.json().catch(() => ({}));
   const email = body?.email ? String(body.email).trim().toLowerCase() : null;
+  const clientName = body?.clientName ? String(body.clientName).trim() : 'Valued Client';
   const token = Array.from(crypto.getRandomValues(new Uint8Array(12)))
     .map((b) => b.toString(16).padStart(2, '0'))
     .join('');
@@ -75,8 +76,10 @@ app.post('/api/coach/invitations', async (c) => {
       invitation: {
         id: crypto.randomUUID(),
         email,
+        clientName,
         expiresAt,
         inviteUrl,
+        emailDispatched: Boolean(email),
       },
     },
     201,

@@ -1,4 +1,4 @@
 {
-  "summary": "Updating CoachDashboardPage.tsx with Everfit/Trainerize premium UI layout, left sidebar, topbar, client roster, and 1-click invitation generator modal.",
-  "updatedAt": "2026-08-06T23:21:03.351628Z"
+  "summary": "Updating CoachDashboardPage.tsx modal to collect Client Name and Email, send automatic email invite, and display confirmation message.",
+  "updatedAt": "2026-08-06T23:29:58.500238Z"
 }

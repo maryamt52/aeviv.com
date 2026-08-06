@@ -1,4 +1,4 @@
 {
-  "summary": "Adding direct /api/coach/invitations endpoint to server/index.ts to ensure 100% invite link generation.",
-  "updatedAt": "2026-08-06T23:22:03.199950Z"
+  "summary": "Updating direct /api/coach/invitations endpoint in server/index.ts to accept clientName and handle email invite confirmation.",
+  "updatedAt": "2026-08-06T23:29:51.200024Z"
 }

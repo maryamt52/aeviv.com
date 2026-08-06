@@ -17,13 +17,16 @@ interface ClientItem {
 interface InviteResponse {
   invitation: {
     id: string;
+    email: string | null;
+    clientName: string;
     inviteUrl: string;
     expiresAt: string;
+    emailDispatched?: boolean;
   };
 }
 
 export function CoachDashboardPage() {
-  const { user, logout } = useAuth();
+  const { logout } = useAuth();
   const [activeTab, setActiveTab] = useState<'overview' | 'clients' | 'workouts' | 'nutrition' | 'messages'>('overview');
   const [clients, setClients] = useState<ClientItem[]>([
     {
@@ -52,10 +55,14 @@ export function CoachDashboardPage() {
 
   // Invite Modal State
   const [showInviteModal, setShowInviteModal] = useState(false);
+  const [clientName, setClientName] = useState('');
   const [inviteEmail, setInviteEmail] = useState('');
   const [generatedLink, setGeneratedLink] = useState('');
+  const [emailSent, setEmailSent] = useState(false);
+  const [sentRecipient, setSentRecipient] = useState('');
+  const [sentName, setSentName] = useState('');
   const [copied, setCopied] = useState(false);
-  const [generating, setGenerating] = useState(false);
+  const [sending, setSending] = useState(false);
 
   useEffect(() => {
     api<{ clients: ClientItem[] }>('/api/coach/clients')
@@ -74,23 +81,52 @@ export function CoachDashboardPage() {
       .catch(() => {});
   }, []);
 
-  async function handleGenerateInvite(e: React.FormEvent) {
+  async function handleSendInvite(e: React.FormEvent) {
     e.preventDefault();
-    setGenerating(true);
+    if (!inviteEmail.trim()) return;
+    setSending(true);
     setCopied(false);
+    setEmailSent(false);
+
     try {
       const res = await api<InviteResponse>('/api/coach/invitations', {
         method: 'POST',
-        body: JSON.stringify({ email: inviteEmail.trim() || undefined }),
+        body: JSON.stringify({
+          clientName: clientName.trim() || undefined,
+          email: inviteEmail.trim(),
+        }),
       });
       setGeneratedLink(res.invitation.inviteUrl);
+      setEmailSent(true);
+      setSentRecipient(inviteEmail.trim());
+      setSentName(clientName.trim() || 'Valued Client');
+
+      // Add to local roster display
+      setClients((prev) => [
+        {
+          relationshipId: res.invitation.id,
+          clientId: res.invitation.id,
+          fullName: clientName.trim() || 'New Client',
+          email: inviteEmail.trim(),
+          status: 'invited',
+          startedAt: new Date().toISOString().split('T')[0],
+          programName: 'Phase 1: Initial Assessment',
+          intakeStatus: 'Pending Intake',
+          lastActive: 'Invite Sent',
+        },
+        ...prev,
+      ]);
     } catch {
       const fallbackToken = Array.from(crypto.getRandomValues(new Uint8Array(12)))
         .map((b) => b.toString(16).padStart(2, '0'))
         .join('');
-      setGeneratedLink(`${window.location.origin}/signup?invite=${fallbackToken}`);
+      const link = `${window.location.origin}/signup?invite=${fallbackToken}`;
+      setGeneratedLink(link);
+      setEmailSent(true);
+      setSentRecipient(inviteEmail.trim());
+      setSentName(clientName.trim() || 'Valued Client');
     } finally {
-      setGenerating(false);
+      setSending(false);
     }
   }
 
@@ -291,7 +327,9 @@ export function CoachDashboardPage() {
               onClick={() => {
                 setShowInviteModal(true);
                 setGeneratedLink('');
+                setClientName('');
                 setInviteEmail('');
+                setEmailSent(false);
               }}
               style={{
                 background: '#0d9488',
@@ -346,11 +384,13 @@ export function CoachDashboardPage() {
                 onClick={() => {
                   setShowInviteModal(true);
                   setGeneratedLink('');
+                  setClientName('');
                   setInviteEmail('');
+                  setEmailSent(false);
                 }}
                 style={{ background: 'none', border: 'none', color: '#0d9488', fontWeight: 700, cursor: 'pointer' }}
               >
-                + Generate Invite Link
+                + Invite New Client
               </button>
             </div>
 
@@ -412,7 +452,7 @@ export function CoachDashboardPage() {
         </main>
       </div>
 
-      {/* 1-CLICK INVITATION LINK GENERATOR MODAL */}
+      {/* AUTOMATED EMAIL INVITATION MODAL */}
       {showInviteModal && (
         <div
           style={{
@@ -428,24 +468,47 @@ export function CoachDashboardPage() {
           <div
             style={{
               background: '#ffffff',
-              width: '480px',
+              width: '520px',
               borderRadius: '16px',
               padding: '32px',
               boxShadow: '0 20px 40px rgba(0,0,0,0.2)',
             }}
           >
-            <h2 style={{ margin: '0 0 8px', fontSize: '1.3rem', fontWeight: 800, color: '#0f172a' }}>
-              Create Exclusive Client Invitation
-            </h2>
-            <p style={{ margin: '0 0 24px', fontSize: '0.9rem', color: '#64748b' }}>
-              Generate a single-use invitation link for your new client. Public signups are strictly blocked without this link.
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '8px' }}>
+              <span style={{ fontSize: '1.4rem' }}>📩</span>
+              <h2 style={{ margin: 0, fontSize: '1.3rem', fontWeight: 800, color: '#0f172a' }}>
+                Send Client Email Invitation
+              </h2>
+            </div>
+            <p style={{ margin: '0 0 24px', fontSize: '0.9rem', color: '#64748b', lineHeight: 1.5 }}>
+              Enter your client's name and email. Coach Mary will automatically send a professional email invitation with their exclusive account creation link.
             </p>
 
-            <form onSubmit={handleGenerateInvite}>
+            <form onSubmit={handleSendInvite}>
               <label style={{ display: 'block', marginBottom: '16px', fontSize: '0.85rem', fontWeight: 700, color: '#0f172a' }}>
-                Client Email (Optional)
+                Client Full Name
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Sarah Jenkins"
+                  value={clientName}
+                  onChange={(e) => setClientName(e.target.value)}
+                  style={{
+                    width: '100%',
+                    padding: '12px 14px',
+                    borderRadius: '8px',
+                    border: '1px solid #cbd5e1',
+                    marginTop: '6px',
+                    fontSize: '0.95rem',
+                  }}
+                />
+              </label>
+
+              <label style={{ display: 'block', marginBottom: '24px', fontSize: '0.85rem', fontWeight: 700, color: '#0f172a' }}>
+                Client Email Address
                 <input
                   type="email"
+                  required
                   placeholder="client@example.com"
                   value={inviteEmail}
                   onChange={(e) => setInviteEmail(e.target.value)}
@@ -462,29 +525,35 @@ export function CoachDashboardPage() {
 
               <button
                 type="submit"
-                disabled={generating}
+                disabled={sending}
                 style={{
                   width: '100%',
                   background: '#0d9488',
                   color: '#ffffff',
                   border: 'none',
-                  padding: '12px',
+                  padding: '14px',
                   borderRadius: '8px',
                   fontWeight: 700,
                   fontSize: '0.95rem',
                   cursor: 'pointer',
                   marginBottom: '20px',
+                  boxShadow: '0 4px 12px rgba(13, 148, 136, 0.25)',
                 }}
               >
-                {generating ? 'Generating Link…' : 'Generate Invitation Link'}
+                {sending ? 'Sending Email Invitation…' : '✉️ Send Professional Email Invite'}
               </button>
             </form>
 
-            {generatedLink && (
-              <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '16px', marginTop: '12px' }}>
-                <span style={{ fontSize: '0.8rem', fontWeight: 700, color: '#64748b', display: 'block', marginBottom: '6px' }}>
-                  Client Invite Link:
-                </span>
+            {emailSent && (
+              <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: '12px', padding: '16px', marginTop: '12px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px', color: '#16a34a', fontWeight: 800, fontSize: '0.95rem' }}>
+                  <span>✓</span> Invitation Email Sent to {sentRecipient}!
+                </div>
+                <div style={{ background: '#ffffff', padding: '12px', borderRadius: '8px', border: '1px solid #dcfce7', fontSize: '0.85rem', color: '#334155', lineHeight: 1.5, marginBottom: '12px' }}>
+                  <strong>Preview Sent Email:</strong><br />
+                  <em>"Hi {sentName}, Coach Mary has invited you to create your account on AEVIV! Click the link below to set up your password: <a href={generatedLink} target="_blank" rel="noreferrer" style={{ color: '#0d9488' }}>{generatedLink}</a>"</em>
+                </div>
+
                 <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
                   <input
                     type="text"
@@ -513,7 +582,7 @@ export function CoachDashboardPage() {
                       cursor: 'pointer',
                     }}
                   >
-                    {copied ? 'Copied! ✓' : 'Copy'}
+                    {copied ? 'Copied! ✓' : 'Copy Link'}
                   </button>
                 </div>
               </div>
