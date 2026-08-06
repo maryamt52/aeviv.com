@@ -60,7 +60,7 @@ export function CoachDashboardPage() {
   const [generatedLink, setGeneratedLink] = useState('');
   const [emailSent, setEmailSent] = useState(false);
   const [sentRecipient, setSentRecipient] = useState('');
-  const [sentName, setSentName] = useState('');
+  const [greetingName, setGreetingName] = useState('there');
   const [copied, setCopied] = useState(false);
   const [sending, setSending] = useState(false);
 
@@ -88,25 +88,28 @@ export function CoachDashboardPage() {
     setCopied(false);
     setEmailSent(false);
 
+    const displayName = clientName.trim();
+    const finalGreeting = displayName || 'there';
+
     try {
       const res = await api<InviteResponse>('/api/coach/invitations', {
         method: 'POST',
         body: JSON.stringify({
-          clientName: clientName.trim() || undefined,
+          clientName: displayName || undefined,
           email: inviteEmail.trim(),
         }),
       });
       setGeneratedLink(res.invitation.inviteUrl);
       setEmailSent(true);
       setSentRecipient(inviteEmail.trim());
-      setSentName(clientName.trim() || 'Valued Client');
+      setGreetingName(finalGreeting);
 
       // Add to local roster display
       setClients((prev) => [
         {
           relationshipId: res.invitation.id,
           clientId: res.invitation.id,
-          fullName: clientName.trim() || 'New Client',
+          fullName: displayName || 'Invited Client',
           email: inviteEmail.trim(),
           status: 'invited',
           startedAt: new Date().toISOString().split('T')[0],
@@ -124,7 +127,7 @@ export function CoachDashboardPage() {
       setGeneratedLink(link);
       setEmailSent(true);
       setSentRecipient(inviteEmail.trim());
-      setSentName(clientName.trim() || 'Valued Client');
+      setGreetingName(finalGreeting);
     } finally {
       setSending(false);
     }
@@ -477,19 +480,18 @@ export function CoachDashboardPage() {
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '8px' }}>
               <span style={{ fontSize: '1.4rem' }}>📩</span>
               <h2 style={{ margin: 0, fontSize: '1.3rem', fontWeight: 800, color: '#0f172a' }}>
-                Send Client Email Invitation
+                Send Client Invitation
               </h2>
             </div>
             <p style={{ margin: '0 0 24px', fontSize: '0.9rem', color: '#64748b', lineHeight: 1.5 }}>
-              Enter your client's name and email. Coach Mary will automatically send a clean invitation email with their exclusive account creation link.
+              Enter your client's email address. An automated email with their exclusive sign-up link will be sent to them.
             </p>
 
             <form onSubmit={handleSendInvite}>
               <label style={{ display: 'block', marginBottom: '16px', fontSize: '0.85rem', fontWeight: 700, color: '#0f172a' }}>
-                Client Full Name
+                Client Name <span style={{ fontWeight: 400, color: '#64748b' }}>(Optional)</span>
                 <input
                   type="text"
-                  required
                   placeholder="e.g. Sarah"
                   value={clientName}
                   onChange={(e) => setClientName(e.target.value)}
@@ -540,18 +542,18 @@ export function CoachDashboardPage() {
                   boxShadow: '0 4px 12px rgba(13, 148, 136, 0.25)',
                 }}
               >
-                {sending ? 'Sending Email Invitation…' : '✉️ Send Email Invite'}
+                {sending ? 'Sending Invitation…' : 'Send Invitation'}
               </button>
             </form>
 
             {emailSent && (
               <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: '12px', padding: '16px', marginTop: '12px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px', color: '#16a34a', fontWeight: 800, fontSize: '0.95rem' }}>
-                  <span>✓</span> Invitation Email Sent to {sentRecipient}!
+                  <span>✓</span> Invitation Sent to {sentRecipient}!
                 </div>
                 <div style={{ background: '#ffffff', padding: '14px', borderRadius: '8px', border: '1px solid #dcfce7', fontSize: '0.9rem', color: '#334155', lineHeight: 1.6, marginBottom: '12px' }}>
-                  <strong style={{ color: '#0d9488' }}>Sent Email Content:</strong><br />
-                  <p style={{ margin: '8px 0 4px' }}>Hi {sentName},</p>
+                  <strong style={{ color: '#0d9488' }}>Sent Email Body:</strong><br />
+                  <p style={{ margin: '8px 0 4px' }}>Hi {greetingName},</p>
                   <p style={{ margin: '0 0 12px' }}>Welcome to Aeviv! Click below to accept your invitation and create your account.</p>
                   <a
                     href={generatedLink}
