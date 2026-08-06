@@ -1,4 +1,4 @@
 {
-  "summary": "Restoring full production server/routes/auth.ts with /provision-coach, /signup, /login, /confirm, /logout, /me, and password reset endpoints.",
-  "updatedAt": "2026-08-06T22:35:09.464870Z"
+  "summary": "Simplifying /login and /signup route handlers in server/routes/auth.ts.",
+  "updatedAt": "2026-08-06T22:37:14.858290Z"
 }

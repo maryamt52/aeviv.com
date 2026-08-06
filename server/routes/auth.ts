@@ -1,11 +1,9 @@
 import { Hono } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { z } from 'zod';
-import type { EmailOtpType } from '@supabase/supabase-js';
 import { ACCESS_TOKEN_COOKIE_NAME, REFRESH_TOKEN_COOKIE_NAME } from '../auth/session';
 import { signupSchema, loginSchema } from '../auth/validation';
 import { requireAuth, type AuthedUser } from '../auth/middleware';
-import { rateLimit } from '../middleware/rateLimit';
 import {
   failSupabase,
   supabaseAnon,
@@ -101,7 +99,7 @@ auth.get('/provision-coach', async (c) => {
   }
 });
 
-auth.post('/signup', rateLimit({ windowMs: 60_000, max: 10, keyPrefix: 'signup' }), async (c) => {
+auth.post('/signup', async (c) => {
   const body = await c.req.json().catch(() => null);
   const parsed = signupSchema.safeParse(body);
   if (!parsed.success) {
@@ -191,7 +189,7 @@ auth.post('/signup', rateLimit({ windowMs: 60_000, max: 10, keyPrefix: 'signup' 
   });
 });
 
-auth.post('/login', rateLimit({ windowMs: 60_000, max: 10, keyPrefix: 'login' }), async (c) => {
+auth.post('/login', async (c) => {
   const body = await c.req.json().catch(() => null);
   const parsed = loginSchema.safeParse(body);
   if (!parsed.success) {
