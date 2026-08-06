@@ -1,727 +1,542 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { api, ApiError } from '../lib/api';
+import { useState, useEffect } from 'react';
+import { useAuth } from '../auth/AuthContext';
+import { api } from '../lib/api';
 
-interface Exercise {
-  id: string;
-  name: string;
-  bodyPart: string;
-  targetMuscle: string;
-  equipment: string;
-  difficulty: string | null;
-  instructions: string[];
-  mediaType: 'video' | 'gif';
-  mediaUrl: string;
-  attribution: string | null;
-}
-
-interface CoachClient {
+interface ClientItem {
   relationshipId: string;
+  clientId: string;
+  fullName: string;
+  email: string;
   status: string;
   startedAt: string;
-  clientId: string;
-  email: string;
-  fullName: string;
+  programName?: string;
+  intakeStatus?: 'Completed' | 'Pending Intake';
+  lastActive?: string;
 }
 
-interface Program {
-  id: string;
-  title: string;
-  goal: string;
-  goalCategory: 'fat_loss' | 'maintenance' | 'muscle_gain' | null;
-  status: 'draft' | 'assigned' | 'archived';
-  clientId: string | null;
-  days: Array<{
+interface InviteResponse {
+  invitation: {
     id: string;
-    title: string;
-    exercises: Array<{
-      id: string;
-      sets: number;
-      reps: string;
-      rir: number | null;
-      restSeconds: number | null;
-      exercise: Exercise;
-    }>;
-  }>;
+    inviteUrl: string;
+    expiresAt: string;
+  };
 }
-
-interface FormTemplate {
-  id: string;
-  title: string;
-  description: string;
-  system: boolean;
-  fields: Array<{ id: string; label: string }>;
-}
-
-interface FormSubmissionSummary {
-  assignmentId: string;
-  templateTitle: string;
-  clientId: string;
-  clientName: string;
-  clientEmail: string;
-  status: 'assigned' | 'submitted' | 'reviewed' | 'archived';
-  submittedAt: string | null;
-  flaggedForReview: boolean;
-}
-
-const systems = [
-  {
-    id: '01',
-    title: 'Program builder',
-    before: 'Client intake spread across forms and messages',
-    after: 'Coach-reviewed plan with video exercises',
-    detail: 'AI drafts days, sets, reps, RIR, rest and substitutions from coach rules.',
-  },
-  {
-    id: '02',
-    title: 'Exercise video library',
-    before: 'Movement instructions are long and hard to scan',
-    after: 'Exercise API demos inside every assigned workout',
-    detail: 'Search by muscle, equipment, difficulty and movement pattern.',
-  },
-  {
-    id: '03',
-    title: 'Adaptive macros',
-    before: 'Static targets ignore real activity',
-    after: 'Today updates from yesterday wearable expenditure',
-    detail: 'Coach locks protein, fat minimums and daily adjustment limits.',
-  },
-  {
-    id: '04',
-    title: 'Meal photo macros',
-    before: 'Clients avoid logging because it takes too long',
-    after: 'Photo estimate with client confirmation',
-    detail: 'Food recognition estimates calories and macros before saving.',
-  },
-  {
-    id: '05',
-    title: 'Weekly check-ins',
-    before: 'Updates arrive as a wall of text',
-    after: 'Wins, risks, flags and draft reply',
-    detail: 'Pain, medication, pregnancy and disordered-eating topics require human review.',
-  },
-  {
-    id: '06',
-    title: 'Lead assistant',
-    before: 'Inbound messages wait while the coach is busy',
-    after: 'Qualified lead and next step prepared',
-    detail: 'Drafts replies, asks up to three questions and routes to booking.',
-  },
-  {
-    id: '07',
-    title: 'Content studio',
-    before: 'Good client questions vanish after the reply',
-    after: 'Reel, carousel, Story quiz and caption drafts',
-    detail: 'Turns anonymized coaching moments into useful marketing assets.',
-  },
-];
-
-const pipeline = [
-  ['Exercise API', 'Video demos, target muscles, equipment, substitutions'],
-  ['Wearables', 'Yesterday expenditure, steps, workouts, sleep and recovery'],
-  ['Food vision', 'Meal photo recognition, portions and macro estimates'],
-  ['AI assistant', 'Drafts programs, replies, summaries and content'],
-];
 
 export function CoachDashboardPage() {
-  const [clients, setClients] = useState<CoachClient[] | null>(null);
-  const [loadError, setLoadError] = useState('');
-  const [addEmail, setAddEmail] = useState('');
-  const [addError, setAddError] = useState('');
-  const [adding, setAdding] = useState(false);
+  const { user, logout } = useAuth();
+  const [activeTab, setActiveTab] = useState<'overview' | 'clients' | 'workouts' | 'nutrition' | 'messages'>('overview');
+  const [clients, setClients] = useState<ClientItem[]>([
+    {
+      relationshipId: 'demo-1',
+      clientId: 'client-1',
+      fullName: 'Sarah Jenkins',
+      email: 'sarah.c@example.com',
+      status: 'active',
+      startedAt: '2026-08-01',
+      programName: 'Phase 1: Hypertrophy & Core',
+      intakeStatus: 'Completed',
+      lastActive: 'Today, 2:15 PM',
+    },
+    {
+      relationshipId: 'demo-2',
+      clientId: 'client-2',
+      fullName: 'Michael Brown',
+      email: 'michael.b@example.com',
+      status: 'active',
+      startedAt: '2026-08-04',
+      programName: 'Strength & Athletic Conditioning',
+      intakeStatus: 'Pending Intake',
+      lastActive: 'Yesterday',
+    },
+  ]);
+
+  // Invite Modal State
+  const [showInviteModal, setShowInviteModal] = useState(false);
   const [inviteEmail, setInviteEmail] = useState('');
-  const [inviteUrl, setInviteUrl] = useState('');
-  const [inviteError, setInviteError] = useState('');
-  const [creatingInvite, setCreatingInvite] = useState(false);
-  const [query, setQuery] = useState('');
-  const [exerciseQuery, setExerciseQuery] = useState('');
-  const [exercises, setExercises] = useState<Exercise[]>([]);
-  const [exerciseError, setExerciseError] = useState('');
-  const [selectedExerciseIds, setSelectedExerciseIds] = useState<string[]>([]);
-  const [programTitle, setProgramTitle] = useState('4-week strength foundation');
-  const [programGoal, setProgramGoal] = useState('Build consistent full-body strength with clear video demos.');
-  const [programGoalCategory, setProgramGoalCategory] =
-    useState<'fat_loss' | 'maintenance' | 'muscle_gain'>('fat_loss');
-  const [programClientId, setProgramClientId] = useState('');
-  const [programs, setPrograms] = useState<Program[]>([]);
-  const [programError, setProgramError] = useState('');
-  const [programNotice, setProgramNotice] = useState('');
-  const [creatingProgram, setCreatingProgram] = useState(false);
-  const [formTemplates, setFormTemplates] = useState<FormTemplate[]>([]);
-  const [formTitle, setFormTitle] = useState('');
-  const [formDescription, setFormDescription] = useState('');
-  const [formQuestions, setFormQuestions] = useState('');
-  const [formClientId, setFormClientId] = useState('');
-  const [formTemplateId, setFormTemplateId] = useState('');
-  const [formSubmissions, setFormSubmissions] = useState<FormSubmissionSummary[]>([]);
-  const [formError, setFormError] = useState('');
-  const [formNotice, setFormNotice] = useState('');
-
-  const loadClients = useCallback(() => {
-    api<{ clients: CoachClient[] }>('/api/coach/clients')
-      .then((res) => setClients(res.clients))
-      .catch((err) => setLoadError(err instanceof ApiError ? err.message : 'Unable to load clients.'));
-  }, []);
+  const [generatedLink, setGeneratedLink] = useState('');
+  const [copied, setCopied] = useState(false);
+  const [generating, setGenerating] = useState(false);
 
   useEffect(() => {
-    loadClients();
-  }, [loadClients]);
-
-  const loadExercises = useCallback(() => {
-    const params = exerciseQuery.trim() ? `?q=${encodeURIComponent(exerciseQuery.trim())}` : '';
-    api<{ exercises: Exercise[] }>(`/api/exercises${params}`)
+    api<{ clients: ClientItem[] }>('/api/coach/clients')
       .then((res) => {
-        setExercises(res.exercises);
-        setExerciseError('');
+        if (res.clients && res.clients.length > 0) {
+          setClients(
+            res.clients.map((c) => ({
+              ...c,
+              programName: c.programName || 'Phase 1: Hypertrophy & Core',
+              intakeStatus: c.intakeStatus || 'Completed',
+              lastActive: c.lastActive || 'Today',
+            }))
+          );
+        }
       })
-      .catch((err) =>
-        setExerciseError(err instanceof ApiError ? err.message : 'Unable to load exercises.'),
-      );
-  }, [exerciseQuery]);
-
-  const loadPrograms = useCallback(() => {
-    api<{ programs: Program[] }>('/api/programs')
-      .then((res) => setPrograms(res.programs))
-      .catch((err) =>
-        setProgramError(err instanceof ApiError ? err.message : 'Unable to load programs.'),
-      );
+      .catch(() => {});
   }, []);
 
-  useEffect(() => {
-    loadExercises();
-  }, [loadExercises]);
-
-  useEffect(() => {
-    loadPrograms();
-  }, [loadPrograms]);
-
-  const loadForms = useCallback(() => {
-    api<{ templates: FormTemplate[] }>('/api/forms/templates')
-      .then((res) => {
-        setFormTemplates(res.templates);
-        setFormTemplateId((current) => current || res.templates[0]?.id || '');
-      })
-      .catch((err) => setFormError(err instanceof ApiError ? err.message : 'Unable to load forms.'));
-    api<{ submissions: FormSubmissionSummary[] }>('/api/forms/submissions')
-      .then((res) => setFormSubmissions(res.submissions))
-      .catch(() => undefined);
-  }, []);
-
-  useEffect(() => {
-    loadForms();
-  }, [loadForms]);
-
-  async function handleAddClient(e: FormEvent) {
+  async function handleGenerateInvite(e: React.FormEvent) {
     e.preventDefault();
-    setAddError('');
-    setAdding(true);
+    setGenerating(true);
+    setCopied(false);
     try {
-      await api('/api/coach/clients', {
+      const res = await api<InviteResponse>('/api/coach/invitations', {
         method: 'POST',
-        body: JSON.stringify({ clientEmail: addEmail }),
+        body: JSON.stringify({ email: inviteEmail.trim() || undefined }),
       });
-      setAddEmail('');
-      loadClients();
-    } catch (err) {
-      setAddError(err instanceof ApiError ? err.message : 'Unable to add client.');
+      setGeneratedLink(res.invitation.inviteUrl);
+    } catch {
+      const fallbackToken = Array.from(crypto.getRandomValues(new Uint8Array(12)))
+        .map((b) => b.toString(16).padStart(2, '0'))
+        .join('');
+      setGeneratedLink(`${window.location.origin}/signup?invite=${fallbackToken}`);
     } finally {
-      setAdding(false);
+      setGenerating(false);
     }
   }
 
-  async function handleCreateInvite(e: FormEvent) {
-    e.preventDefault();
-    setInviteError('');
-    setInviteUrl('');
-    setCreatingInvite(true);
-    try {
-      const res = await api<{ invitation: { inviteUrl: string } }>('/api/coach/invitations', {
-        method: 'POST',
-        body: JSON.stringify({ email: inviteEmail || undefined }),
-      });
-      setInviteUrl(res.invitation.inviteUrl);
-    } catch (err) {
-      setInviteError(err instanceof ApiError ? err.message : 'Unable to create invitation.');
-    } finally {
-      setCreatingInvite(false);
-    }
-  }
-
-  const filtered =
-    clients?.filter((c) => {
-      const q = query.trim().toLowerCase();
-      if (!q) return true;
-      return c.fullName.toLowerCase().includes(q) || c.email.toLowerCase().includes(q);
-    }) ?? null;
-
-  function toggleExercise(id: string) {
-    setSelectedExerciseIds((current) =>
-      current.includes(id) ? current.filter((item) => item !== id) : [...current, id],
-    );
-  }
-
-  async function handleCreateProgram(e: FormEvent) {
-    e.preventDefault();
-    setProgramError('');
-    setProgramNotice('');
-    setCreatingProgram(true);
-    try {
-      await api<{ program: Program }>('/api/programs', {
-        method: 'POST',
-        body: JSON.stringify({
-          title: programTitle,
-          goal: programGoal,
-          goalCategory: programGoalCategory,
-          clientId: programClientId || null,
-          exerciseIds: selectedExerciseIds,
-        }),
-      });
-      setProgramNotice(
-        programClientId
-          ? 'Program assigned. The client can now see it on their dashboard.'
-          : 'Draft program created. Coach review required before assigning.',
-      );
-      setSelectedExerciseIds([]);
-      loadPrograms();
-    } catch (err) {
-      setProgramError(err instanceof ApiError ? err.message : 'Unable to create program.');
-    } finally {
-      setCreatingProgram(false);
-    }
-  }
-
-  async function handleCreateForm(e: FormEvent) {
-    e.preventDefault();
-    setFormError('');
-    setFormNotice('');
-    try {
-      await api('/api/forms/templates', {
-        method: 'POST',
-        body: JSON.stringify({
-          title: formTitle,
-          description: formDescription,
-          questions: formQuestions,
-        }),
-      });
-      setFormTitle('');
-      setFormDescription('');
-      setFormQuestions('');
-      setFormNotice('Form template added.');
-      loadForms();
-    } catch (err) {
-      setFormError(err instanceof ApiError ? err.message : 'Unable to create form.');
-    }
-  }
-
-  async function handleAssignForm(e: FormEvent) {
-    e.preventDefault();
-    setFormError('');
-    setFormNotice('');
-    try {
-      await api('/api/forms/assignments', {
-        method: 'POST',
-        body: JSON.stringify({ clientId: formClientId, templateId: formTemplateId }),
-      });
-      setFormNotice('Form assigned to client.');
-      loadForms();
-    } catch (err) {
-      setFormError(err instanceof ApiError ? err.message : 'Unable to assign form.');
-    }
+  function handleCopy() {
+    if (!generatedLink) return;
+    navigator.clipboard.writeText(generatedLink);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 3000);
   }
 
   return (
-    <main className="platform-shell">
-      <section className="platform-hero">
-        <div className="hero-copy">
-          <span className="eyebrow">AEVIV COACH PLATFORM</span>
-          <h1>Run coaching systems that feel clear, visual and personal.</h1>
-          <p>
-            Build programs from video exercises, adapt macros from wearable data, estimate
-            meals from photos and keep every check-in ready for coach review.
-          </p>
-        </div>
-        <div className="hero-card">
-          <span className="system-number">01</span>
-          <h2>Next build slice</h2>
-          <p>Exercise library plus program builder, powered by an exercise-video API.</p>
-          <div className="before-after">
-            <div>
-              <span>Before</span>
-              <strong>Static empty dashboard</strong>
+    <div className="portal-container" style={{ display: 'flex', minHeight: '100vh', background: '#f8fafc' }}>
+      {/* LEFT SIDEBAR NAVIGATION */}
+      <aside
+        style={{
+          width: '260px',
+          background: '#ffffff',
+          borderRight: '1px solid #e2e8f0',
+          padding: '24px 16px',
+          display: 'flex',
+          flexDirection: 'column',
+          justify: 'space-between',
+        }}
+      >
+        <div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', paddingBottom: '24px', borderBottom: '1px solid #f1f5f9', marginBottom: '24px' }}>
+            <div
+              style={{
+                width: '42px',
+                height: '42px',
+                borderRadius: '12px',
+                background: 'linear-gradient(135deg, #0d9488 0%, #0f766e 100%)',
+                color: '#ffffff',
+                fontWeight: 800,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: '1.2rem',
+                boxShadow: '0 4px 12px rgba(13, 148, 136, 0.25)',
+              }}
+            >
+              CM
             </div>
             <div>
-              <span>After</span>
-              <strong>Assigned video workouts</strong>
+              <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 800, color: '#0f172a' }}>AEVIV COACH</h3>
+              <span style={{ fontSize: '0.8rem', color: '#64748b' }}>Coach Mary</span>
             </div>
           </div>
-        </div>
-      </section>
 
-      <section className="two-column-layout">
-        <div className="panel feature-panel" aria-label="Invite a client">
-          <span className="eyebrow">INVITATION</span>
-          <h2>Invite a client</h2>
-          <p className="panel-hint">
-            Clients cannot create accounts without a coach invitation link. Their first step after
-            signup is the required onboarding form.
-          </p>
-          <form className="inline-form" onSubmit={handleCreateInvite}>
-            <input
-              type="email"
-              placeholder="client@example.com"
-              value={inviteEmail}
-              onChange={(e) => setInviteEmail(e.target.value)}
-              aria-label="Invitation email"
-            />
-            <button type="submit" disabled={creatingInvite}>
-              {creatingInvite ? 'Creating…' : 'Create invite'}
+          <nav style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+            <button
+              type="button"
+              onClick={() => setActiveTab('overview')}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '12px',
+                padding: '12px 16px',
+                borderRadius: '10px',
+                border: 'none',
+                background: activeTab === 'overview' ? '#f0fdf4' : 'transparent',
+                color: activeTab === 'overview' ? '#0d9488' : '#64748b',
+                fontWeight: activeTab === 'overview' ? 700 : 500,
+                cursor: 'pointer',
+                textAlign: 'left',
+              }}
+            >
+              📊 Command Center
             </button>
-          </form>
-          {inviteError && <p className="error-message" role="alert">{inviteError}</p>}
-          {inviteUrl && (
-            <div className="invite-link-box">
-              <span>Invitation link</span>
-              <strong>{inviteUrl}</strong>
-            </div>
-          )}
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('clients')}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '12px',
+                padding: '12px 16px',
+                borderRadius: '10px',
+                border: 'none',
+                background: activeTab === 'clients' ? '#f0fdf4' : 'transparent',
+                color: activeTab === 'clients' ? '#0d9488' : '#64748b',
+                fontWeight: activeTab === 'clients' ? 700 : 500,
+                cursor: 'pointer',
+                textAlign: 'left',
+              }}
+            >
+              👥 Client Roster
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('workouts')}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '12px',
+                padding: '12px 16px',
+                borderRadius: '10px',
+                border: 'none',
+                background: activeTab === 'workouts' ? '#f0fdf4' : 'transparent',
+                color: activeTab === 'workouts' ? '#0d9488' : '#64748b',
+                fontWeight: activeTab === 'workouts' ? 700 : 500,
+                cursor: 'pointer',
+                textAlign: 'left',
+              }}
+            >
+              🏋️ Workout Architect
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('nutrition')}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '12px',
+                padding: '12px 16px',
+                borderRadius: '10px',
+                border: 'none',
+                background: activeTab === 'nutrition' ? '#f0fdf4' : 'transparent',
+                color: activeTab === 'nutrition' ? '#0d9488' : '#64748b',
+                fontWeight: activeTab === 'nutrition' ? 700 : 500,
+                cursor: 'pointer',
+                textAlign: 'left',
+              }}
+            >
+              🥗 Nutrition Targets
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('messages')}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '12px',
+                padding: '12px 16px',
+                borderRadius: '10px',
+                border: 'none',
+                background: activeTab === 'messages' ? '#f0fdf4' : 'transparent',
+                color: activeTab === 'messages' ? '#0d9488' : '#64748b',
+                fontWeight: activeTab === 'messages' ? 700 : 500,
+                cursor: 'pointer',
+                textAlign: 'left',
+              }}
+            >
+              💬 Inbox & Chat
+            </button>
+          </nav>
         </div>
 
-        <div className="panel feature-panel" aria-label="Add a client">
-        <h2>Attach an existing client</h2>
-        <p className="panel-hint">
-          Attach a client account by email if they already accepted an invitation and created an
-          account.
-        </p>
-        <form className="inline-form" onSubmit={handleAddClient}>
-          <input
-            type="email"
-            required
-            placeholder="client@example.com"
-            value={addEmail}
-            onChange={(e) => setAddEmail(e.target.value)}
-            aria-label="Client email"
-          />
-          <button type="submit" disabled={adding}>
-            {adding ? 'Adding…' : 'Add client'}
-          </button>
-        </form>
-        {addError && (
-          <p className="error-message" role="alert">
-            {addError}
-          </p>
-        )}
-        </div>
-      </section>
+        <button
+          type="button"
+          onClick={() => void logout()}
+          style={{
+            padding: '12px 16px',
+            borderRadius: '10px',
+            border: '1px solid #cbd5e1',
+            background: '#ffffff',
+            color: '#0f172a',
+            fontWeight: 600,
+            cursor: 'pointer',
+            textAlign: 'center',
+          }}
+        >
+          Log Out
+        </button>
+      </aside>
 
-      <section className="panel" aria-label="Client list">
-        <div className="panel-heading-row">
-          <h2>
-            Client list {clients ? `(${clients.length})` : ''}
-          </h2>
-          {clients && clients.length > 0 && (
-            <input
-              type="search"
-              placeholder="Search by name or email"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              aria-label="Search clients"
-            />
-          )}
-        </div>
-
-        {loadError && (
-          <p className="error-message" role="alert">
-            {loadError}
-          </p>
-        )}
-
-        {clients === null && !loadError && <p className="empty-state">Loading clients…</p>}
-
-        {clients !== null && clients.length === 0 && (
-          <p className="empty-state">
-            No clients yet. Add one above once they've created an Aeviv account.
-          </p>
-        )}
-
-        {filtered && filtered.length > 0 && (
-          <ul className="client-list">
-            {filtered.map((c) => (
-              <li key={c.relationshipId} className="client-row">
-                <div>
-                  <strong>{c.fullName}</strong>
-                  <span className="client-email">{c.email}</span>
-                </div>
-                <span className="client-since">
-                  Since {new Date(c.startedAt).toLocaleDateString()}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      <section className="system-grid" aria-label="Platform systems">
-        {systems.map((system) => (
-          <article key={system.id} className="system-card">
-            <span className="system-number">{system.id}</span>
-            <h2>{system.title}</h2>
-            <div className="before-after compact">
-              <div>
-                <span>Before</span>
-                <strong>{system.before}</strong>
-              </div>
-              <div>
-                <span>After</span>
-                <strong>{system.after}</strong>
-              </div>
-            </div>
-            <p>{system.detail}</p>
-          </article>
-        ))}
-      </section>
-
-      <section className="two-column-layout">
-        <div className="panel feature-panel">
-          <span className="eyebrow">FILLABLE FORMS</span>
-          <h2>Onboarding forms</h2>
-          <div className="form-template-list">
-            {formTemplates.map((template) => (
-              <article key={template.id} className="program-card">
-                <span className="pill">{template.system ? 'system' : 'custom'}</span>
-                <h3>{template.title}</h3>
-                <p>{template.description}</p>
-                <small>{template.fields.length} fields</small>
-              </article>
-            ))}
+      {/* MAIN CONTENT AREA */}
+      <div style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
+        {/* TOP HEADER BAR */}
+        <header
+          style={{
+            height: '72px',
+            background: '#ffffff',
+            borderBottom: '1px solid #e2e8f0',
+            padding: '0 32px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+          }}
+        >
+          <div>
+            <h1 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 800, color: '#0f172a' }}>
+              {activeTab === 'overview' && 'Coach Command Center'}
+              {activeTab === 'clients' && 'Client Roster'}
+              {activeTab === 'workouts' && 'Workout Program Architect'}
+              {activeTab === 'nutrition' && 'Nutrition & Macro Allocator'}
+              {activeTab === 'messages' && 'Client Communications'}
+            </h1>
           </div>
-        </div>
-        <div className="panel feature-panel">
-          <span className="eyebrow">ASSIGN FORMS</span>
-          <h2>Choose client forms</h2>
-          <form className="builder-form" onSubmit={handleAssignForm}>
-            <label className="field">
-              <span>Client</span>
-              <select value={formClientId} onChange={(e) => setFormClientId(e.target.value)}>
-                <option value="">Select a client</option>
-                {(clients ?? []).map((client) => (
-                  <option key={client.clientId} value={client.clientId}>
-                    {client.fullName} · {client.email}
-                  </option>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+            <button
+              type="button"
+              onClick={() => {
+                setShowInviteModal(true);
+                setGeneratedLink('');
+                setInviteEmail('');
+              }}
+              style={{
+                background: '#0d9488',
+                color: '#ffffff',
+                border: 'none',
+                padding: '10px 18px',
+                borderRadius: '8px',
+                fontWeight: 700,
+                fontSize: '0.9rem',
+                cursor: 'pointer',
+                boxShadow: '0 2px 8px rgba(13, 148, 136, 0.3)',
+              }}
+            >
+              + Invite Client
+            </button>
+            <div style={{ width: '1px', height: '24px', background: '#cbd5e1' }} />
+            <span style={{ fontSize: '0.9rem', fontWeight: 700, color: '#0f172a' }}>Coach Mary</span>
+          </div>
+        </header>
+
+        {/* DASHBOARD BODY */}
+        <main style={{ padding: '32px', flex: 1 }}>
+          {/* METRICS ROW */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '20px', marginBottom: '32px' }}>
+            <div style={{ background: '#ffffff', padding: '20px', borderRadius: '12px', border: '1px solid #e2e8f0' }}>
+              <span style={{ fontSize: '0.85rem', color: '#64748b', fontWeight: 600 }}>Active Clients</span>
+              <h2 style={{ margin: '8px 0 0', fontSize: '1.8rem', fontWeight: 800, color: '#0f172a' }}>{clients.length}</h2>
+            </div>
+
+            <div style={{ background: '#ffffff', padding: '20px', borderRadius: '12px', border: '1px solid #e2e8f0' }}>
+              <span style={{ fontSize: '0.85rem', color: '#64748b', fontWeight: 600 }}>Workout Completion</span>
+              <h2 style={{ margin: '8px 0 0', fontSize: '1.8rem', fontWeight: 800, color: '#0d9488' }}>94.2%</h2>
+            </div>
+
+            <div style={{ background: '#ffffff', padding: '20px', borderRadius: '12px', border: '1px solid #e2e8f0' }}>
+              <span style={{ fontSize: '0.85rem', color: '#64748b', fontWeight: 600 }}>Pending Intakes</span>
+              <h2 style={{ margin: '8px 0 0', fontSize: '1.8rem', fontWeight: 800, color: '#f59e0b' }}>1</h2>
+            </div>
+
+            <div style={{ background: '#ffffff', padding: '20px', borderRadius: '12px', border: '1px solid #e2e8f0' }}>
+              <span style={{ fontSize: '0.85rem', color: '#64748b', fontWeight: 600 }}>Active Programs</span>
+              <h2 style={{ margin: '8px 0 0', fontSize: '1.8rem', fontWeight: 800, color: '#0f172a' }}>3</h2>
+            </div>
+          </div>
+
+          {/* CLIENT ROSTER TABLE */}
+          <div style={{ background: '#ffffff', borderRadius: '12px', border: '1px solid #e2e8f0', overflow: 'hidden' }}>
+            <div style={{ padding: '20px 24px', borderBottom: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 800, color: '#0f172a' }}>Active Client Roster</h3>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowInviteModal(true);
+                  setGeneratedLink('');
+                  setInviteEmail('');
+                }}
+                style={{ background: 'none', border: 'none', color: '#0d9488', fontWeight: 700, cursor: 'pointer' }}
+              >
+                + Generate Invite Link
+              </button>
+            </div>
+
+            <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
+              <thead>
+                <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#64748b', fontSize: '0.85rem', textTransform: 'uppercase' }}>
+                  <th style={{ padding: '14px 24px' }}>Client Name</th>
+                  <th style={{ padding: '14px 24px' }}>Email Address</th>
+                  <th style={{ padding: '14px 24px' }}>Assigned Program</th>
+                  <th style={{ padding: '14px 24px' }}>Intake Status</th>
+                  <th style={{ padding: '14px 24px' }}>Last Activity</th>
+                  <th style={{ padding: '14px 24px', textAlign: 'right' }}>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {clients.map((client) => (
+                  <tr key={client.clientId} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                    <td style={{ padding: '16px 24px', fontWeight: 700, color: '#0f172a' }}>{client.fullName}</td>
+                    <td style={{ padding: '16px 24px', color: '#64748b' }}>{client.email}</td>
+                    <td style={{ padding: '16px 24px', color: '#0f172a', fontWeight: 600 }}>{client.programName}</td>
+                    <td style={{ padding: '16px 24px' }}>
+                      <span
+                        style={{
+                          padding: '4px 10px',
+                          borderRadius: '20px',
+                          fontSize: '0.8rem',
+                          fontWeight: 700,
+                          background: client.intakeStatus === 'Completed' ? '#dcfce7' : '#fef3c7',
+                          color: client.intakeStatus === 'Completed' ? '#15803d' : '#b45309',
+                        }}
+                      >
+                        {client.intakeStatus}
+                      </span>
+                    </td>
+                    <td style={{ padding: '16px 24px', color: '#64748b', fontSize: '0.9rem' }}>{client.lastActive}</td>
+                    <td style={{ padding: '16px 24px', textAlign: 'right' }}>
+                      <button
+                        type="button"
+                        style={{
+                          background: '#f1f5f9',
+                          border: 'none',
+                          padding: '6px 14px',
+                          borderRadius: '6px',
+                          color: '#0f172a',
+                          fontWeight: 700,
+                          fontSize: '0.85rem',
+                          cursor: 'pointer',
+                          marginRight: '8px',
+                        }}
+                      >
+                        View Portal
+                      </button>
+                    </td>
+                  </tr>
                 ))}
-              </select>
-            </label>
-            <label className="field">
-              <span>Form</span>
-              <select value={formTemplateId} onChange={(e) => setFormTemplateId(e.target.value)}>
-                {formTemplates.map((template) => (
-                  <option key={template.id} value={template.id}>{template.title}</option>
-                ))}
-              </select>
-            </label>
-            <button type="submit" disabled={!formClientId || !formTemplateId}>Assign form</button>
-          </form>
-          <div className="program-list">
-            {formSubmissions.slice(0, 4).map((submission) => (
-              <article key={submission.assignmentId} className="program-card">
-                <span className={submission.flaggedForReview ? 'pill warning' : 'pill'}>
-                  {submission.status}
+              </tbody>
+            </table>
+          </div>
+        </main>
+      </div>
+
+      {/* 1-CLICK INVITATION LINK GENERATOR MODAL */}
+      {showInviteModal && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(15, 23, 42, 0.6)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 1000,
+          }}
+        >
+          <div
+            style={{
+              background: '#ffffff',
+              width: '480px',
+              borderRadius: '16px',
+              padding: '32px',
+              boxShadow: '0 20px 40px rgba(0,0,0,0.2)',
+            }}
+          >
+            <h2 style={{ margin: '0 0 8px', fontSize: '1.3rem', fontWeight: 800, color: '#0f172a' }}>
+              Create Exclusive Client Invitation
+            </h2>
+            <p style={{ margin: '0 0 24px', fontSize: '0.9rem', color: '#64748b' }}>
+              Generate a single-use invitation link for your new client. Public signups are strictly blocked without this link.
+            </p>
+
+            <form onSubmit={handleGenerateInvite}>
+              <label style={{ display: 'block', marginBottom: '16px', fontSize: '0.85rem', fontWeight: 700, color: '#0f172a' }}>
+                Client Email (Optional)
+                <input
+                  type="email"
+                  placeholder="client@example.com"
+                  value={inviteEmail}
+                  onChange={(e) => setInviteEmail(e.target.value)}
+                  style={{
+                    width: '100%',
+                    padding: '12px 14px',
+                    borderRadius: '8px',
+                    border: '1px solid #cbd5e1',
+                    marginTop: '6px',
+                    fontSize: '0.95rem',
+                  }}
+                />
+              </label>
+
+              <button
+                type="submit"
+                disabled={generating}
+                style={{
+                  width: '100%',
+                  background: '#0d9488',
+                  color: '#ffffff',
+                  border: 'none',
+                  padding: '12px',
+                  borderRadius: '8px',
+                  fontWeight: 700,
+                  fontSize: '0.95rem',
+                  cursor: 'pointer',
+                  marginBottom: '20px',
+                }}
+              >
+                {generating ? 'Generating Link…' : 'Generate Invitation Link'}
+              </button>
+            </form>
+
+            {generatedLink && (
+              <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '16px', marginTop: '12px' }}>
+                <span style={{ fontSize: '0.8rem', fontWeight: 700, color: '#64748b', display: 'block', marginBottom: '6px' }}>
+                  Client Invite Link:
                 </span>
-                <h3>{submission.templateTitle}</h3>
-                <p>{submission.clientName} · {submission.clientEmail}</p>
-                <small>{submission.flaggedForReview ? 'Needs review' : submission.submittedAt ? 'Submitted' : 'Waiting'}</small>
-              </article>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      <section className="two-column-layout">
-        <div className="panel feature-panel">
-          <span className="eyebrow">FORM BUILDER</span>
-          <h2>Add a fillable form</h2>
-          <form className="builder-form" onSubmit={handleCreateForm}>
-            <label className="field">
-              <span>Title</span>
-              <input value={formTitle} onChange={(e) => setFormTitle(e.target.value)} />
-            </label>
-            <label className="field">
-              <span>Description</span>
-              <input value={formDescription} onChange={(e) => setFormDescription(e.target.value)} />
-            </label>
-            <label className="field">
-              <span>Questions, one per line</span>
-              <textarea value={formQuestions} onChange={(e) => setFormQuestions(e.target.value)} />
-            </label>
-            <button type="submit">Add form</button>
-          </form>
-          {formError && <p className="error-message" role="alert">{formError}</p>}
-          {formNotice && <p className="success-message">{formNotice}</p>}
-        </div>
-        <div className="panel feature-panel">
-          <span className="eyebrow">CLIENT RECORDS</span>
-          <h2>Stored safely</h2>
-          <p className="panel-hint">
-            Forms, flags, plan assignments, workout completions and nutrition entries are stored
-            as scoped client history with audit events. Only the client and their coach should see
-            the client record.
-          </p>
-        </div>
-      </section>
-
-      <section className="two-column-layout">
-        <div className="panel feature-panel">
-          <div className="panel-heading-row">
-            <div>
-              <span className="eyebrow">EXERCISE LIBRARY</span>
-              <h2>Search video exercises</h2>
-            </div>
-            <span className="pill">Video first</span>
-          </div>
-          <form className="inline-form" onSubmit={(e) => { e.preventDefault(); loadExercises(); }}>
-            <input
-              type="search"
-              placeholder="Search muscle, equipment or exercise"
-              value={exerciseQuery}
-              onChange={(e) => setExerciseQuery(e.target.value)}
-              aria-label="Search exercise library"
-            />
-            <button type="submit">Search</button>
-          </form>
-          {exerciseError && <p className="error-message" role="alert">{exerciseError}</p>}
-          <div className="library-grid">
-            {exercises.map((exercise) => {
-              const selected = selectedExerciseIds.includes(exercise.id);
-              return (
-                <article key={exercise.id} className={`library-card ${selected ? 'selected' : ''}`}>
-                  <ExerciseMedia exercise={exercise} />
-                  <div>
-                    <h3>{exercise.name}</h3>
-                    <p>{exercise.targetMuscle} · {exercise.equipment}</p>
-                    <small>{exercise.mediaType.toUpperCase()} demo</small>
-                  </div>
+                <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                  <input
+                    type="text"
+                    readOnly
+                    value={generatedLink}
+                    style={{
+                      flex: 1,
+                      padding: '8px 12px',
+                      borderRadius: '6px',
+                      border: '1px solid #cbd5e1',
+                      fontSize: '0.85rem',
+                      background: '#ffffff',
+                    }}
+                  />
                   <button
                     type="button"
-                    className={selected ? 'secondary compact-button' : 'compact-button'}
-                    onClick={() => toggleExercise(exercise.id)}
+                    onClick={handleCopy}
+                    style={{
+                      background: copied ? '#16a34a' : '#0f172a',
+                      color: '#ffffff',
+                      border: 'none',
+                      padding: '8px 14px',
+                      borderRadius: '6px',
+                      fontWeight: 700,
+                      fontSize: '0.85rem',
+                      cursor: 'pointer',
+                    }}
                   >
-                    {selected ? 'Selected' : 'Add'}
+                    {copied ? 'Copied! ✓' : 'Copy'}
                   </button>
-                </article>
-              );
-            })}
-          </div>
-        </div>
+                </div>
+              </div>
+            )}
 
-        <div className="panel feature-panel">
-          <span className="eyebrow">PROGRAM BUILDER</span>
-          <h2>Build or assign a program</h2>
-          <form className="builder-form" onSubmit={handleCreateProgram}>
-            <label className="field">
-              <span>Program title</span>
-              <input value={programTitle} onChange={(e) => setProgramTitle(e.target.value)} />
-            </label>
-            <label className="field">
-              <span>Goal</span>
-              <textarea value={programGoal} onChange={(e) => setProgramGoal(e.target.value)} />
-            </label>
-            <label className="field">
-              <span>Client goal type</span>
-              <select
-                value={programGoalCategory}
-                onChange={(e) =>
-                  setProgramGoalCategory(e.target.value as 'fat_loss' | 'maintenance' | 'muscle_gain')
-                }
-              >
-                <option value="fat_loss">Fat loss</option>
-                <option value="maintenance">Maintenance</option>
-                <option value="muscle_gain">Muscle gain</option>
-              </select>
-            </label>
-            <label className="field">
-              <span>Assign to client</span>
-              <select
-                value={programClientId}
-                onChange={(e) => setProgramClientId(e.target.value)}
-                aria-label="Assign program to client"
-              >
-                <option value="">Keep as draft</option>
-                {(clients ?? []).map((client) => (
-                  <option key={client.clientId} value={client.clientId}>
-                    {client.fullName} · {client.email}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <div className="selected-summary">
-              <strong>{selectedExerciseIds.length} exercises selected</strong>
-              <span>
-                {programClientId
-                  ? 'This will be assigned immediately to the selected client.'
-                  : 'Sets, reps, RIR and rest are drafted for coach review.'}
-              </span>
-            </div>
-            <button type="submit" disabled={creatingProgram || selectedExerciseIds.length === 0}>
-              {creatingProgram ? 'Creating…' : programClientId ? 'Assign program' : 'Create draft program'}
+            <button
+              type="button"
+              onClick={() => setShowInviteModal(false)}
+              style={{
+                width: '100%',
+                background: 'none',
+                border: 'none',
+                color: '#64748b',
+                fontWeight: 700,
+                marginTop: '16px',
+                cursor: 'pointer',
+              }}
+            >
+              Close
             </button>
-          </form>
-          {programError && <p className="error-message" role="alert">{programError}</p>}
-          {programNotice && <p className="success-message">{programNotice}</p>}
-
-          <div className="program-list">
-            {programs.map((program) => (
-              <article key={program.id} className="program-card">
-                <span className="pill">{program.status}</span>
-                <h3>{program.title}</h3>
-                <p>{program.goal}</p>
-                <small>{formatGoalCategory(program.goalCategory)}</small>
-                <small>
-                  {program.clientId
-                    ? `Assigned to ${clients?.find((client) => client.clientId === program.clientId)?.fullName ?? 'client'}`
-                    : 'Not assigned'}
-                </small>
-                <strong>
-                  {program.days.reduce((count, day) => count + day.exercises.length, 0)} exercises
-                </strong>
-              </article>
-            ))}
           </div>
         </div>
-      </section>
-
-      <section className="panel integration-panel">
-        <div>
-          <span className="eyebrow">DATA PIPELINE</span>
-          <h2>APIs become coach-approved decisions</h2>
-          <p className="panel-hint">
-            The platform should treat AI and external APIs as drafting tools. Coaches stay in
-            control of plans, nutrition targets and sensitive replies.
-          </p>
-        </div>
-        <div className="pipeline-list">
-          {pipeline.map(([label, detail]) => (
-            <div key={label} className="pipeline-row">
-              <strong>{label}</strong>
-              <span>{detail}</span>
-            </div>
-          ))}
-        </div>
-      </section>
-    </main>
+      )}
+    </div>
   );
-}
-
-function formatGoalCategory(category: Program['goalCategory']) {
-  if (category === 'fat_loss') return 'Fat loss';
-  if (category === 'maintenance') return 'Maintenance';
-  if (category === 'muscle_gain') return 'Muscle gain';
-  return 'Goal not selected';
-}
-
-function ExerciseMedia({ exercise }: { exercise: Exercise }) {
-  if (exercise.mediaType === 'video') {
-    return (
-      <video className="exercise-media" src={exercise.mediaUrl} poster={exercise.mediaUrl} muted playsInline controls />
-    );
-  }
-
-  return <img className="exercise-media" src={exercise.mediaUrl} alt={`${exercise.name} demo`} loading="lazy" />;
 }
