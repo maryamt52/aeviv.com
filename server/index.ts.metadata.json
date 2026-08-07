@@ -1,4 +1,4 @@
 {
-  "summary": "Updating direct /api/coach/invitations endpoint in server/index.ts to accept clientName and handle email invite confirmation.",
-  "updatedAt": "2026-08-06T23:29:51.200024Z"
+  "summary": "Updating server/index.ts direct invitation endpoint with Resend API integration.",
+  "updatedAt": "2026-08-07T23:52:44.617322Z"
 }

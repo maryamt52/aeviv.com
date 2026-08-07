@@ -1,4 +1,4 @@
 {
-  "summary": "Updating server/routes/coach.ts with professional email invitation dispatch logic.",
-  "updatedAt": "2026-08-06T23:29:48.309209Z"
+  "summary": "Updating server/routes/coach.ts and server/index.ts to handle RESEND_API_KEY direct email sending when present in c.env.",
+  "updatedAt": "2026-08-07T23:52:40.946943Z"
 }

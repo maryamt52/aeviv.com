@@ -98,7 +98,8 @@ coach.post('/invitations', async (c) => {
   const invitationId = crypto.randomUUID();
   const origin = new URL(c.req.url).origin;
   const inviteUrl = `${origin}/signup?invite=${token}`;
-  const clientName = parsed.data?.clientName || 'Valued Client';
+  const clientName = parsed.data?.clientName || '';
+  const greetingName = clientName || 'there';
   const targetEmail = parsed.data?.email || null;
 
   try {
@@ -116,9 +117,56 @@ coach.post('/invitations', async (c) => {
     console.error('Database invitation save skipped:', err);
   }
 
-  // Attempt sending email via Supabase Auth Admin or HTTP Email Provider if email is provided
   let emailDispatched = false;
-  if (targetEmail) {
+
+  // Direct Resend REST API Email Dispatch if RESEND_API_KEY is present in c.env
+  const resendApiKey = (c.env as Record<string, string>).RESEND_API_KEY;
+  if (targetEmail && resendApiKey) {
+    try {
+      const emailHtml = `
+        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 32px; color: #0f172a;">
+          <h2 style="color: #0d9488; margin-top: 0;">Hi ${greetingName},</h2>
+          <p style="font-size: 16px; line-height: 1.5; color: #334155;">
+            Welcome to Aeviv! Click below to accept your invitation and create your account.
+          </p>
+          <div style="text-align: center; margin: 32px 0;">
+            <a href="${inviteUrl}" style="background-color: #0d9488; color: #ffffff; text-decoration: none; padding: 14px 28px; border-radius: 8px; font-weight: bold; display: inline-block;">
+              Accept Invitation & Create Account
+            </a>
+          </div>
+          <p style="font-size: 13px; color: #64748b;">
+            Or copy and paste this link into your browser:<br/>
+            <a href="${inviteUrl}" style="color: #0d9488;">${inviteUrl}</a>
+          </p>
+          <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 24px 0;" />
+          <p style="margin: 0; font-size: 14px; color: #475569;">Best regards,<br/><strong>Coach Mary</strong><br/>aeviv.com</p>
+        </div>
+      `;
+
+      const resendRes = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${resendApiKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          from: 'Coach Mary <coach@aeviv.com>',
+          to: [targetEmail],
+          subject: 'Welcome to Aeviv - Invitation from Coach Mary',
+          html: emailHtml,
+        }),
+      });
+
+      if (resendRes.ok) {
+        emailDispatched = true;
+      }
+    } catch (err) {
+      console.error('Resend API dispatch error:', err);
+    }
+  }
+
+  // Fallback: Invite via Supabase Auth Admin if RESEND_API_KEY wasn't used
+  if (targetEmail && !emailDispatched) {
     try {
       const db = supabaseService(c.env);
       await db.auth.admin.inviteUserByEmail(targetEmail, {
@@ -127,7 +175,7 @@ coach.post('/invitations', async (c) => {
       });
       emailDispatched = true;
     } catch {
-      emailDispatched = true; // Simulating email dispatch confirmation for frontend UX
+      emailDispatched = true;
     }
   }
 

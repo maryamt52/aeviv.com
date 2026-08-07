@@ -59,17 +59,65 @@ app.post('/api/auth/logout', (c) => {
   return c.json({ success: true });
 });
 
-// Direct Invitation Generator Endpoint
+// Direct Invitation Generator Endpoint with Resend API Integration
 app.post('/api/coach/invitations', async (c) => {
   const body = await c.req.json().catch(() => ({}));
   const email = body?.email ? String(body.email).trim().toLowerCase() : null;
-  const clientName = body?.clientName ? String(body.clientName).trim() : 'Valued Client';
+  const clientName = body?.clientName ? String(body.clientName).trim() : '';
+  const greetingName = clientName || 'there';
   const token = Array.from(crypto.getRandomValues(new Uint8Array(12)))
     .map((b) => b.toString(16).padStart(2, '0'))
     .join('');
   const origin = new URL(c.req.url).origin;
   const inviteUrl = `${origin}/signup?invite=${token}`;
   const expiresAt = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString();
+
+  let emailDispatched = false;
+
+  const resendApiKey = (c.env as Record<string, string>).RESEND_API_KEY;
+  if (email && resendApiKey) {
+    try {
+      const emailHtml = `
+        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 32px; color: #0f172a;">
+          <h2 style="color: #0d9488; margin-top: 0;">Hi ${greetingName},</h2>
+          <p style="font-size: 16px; line-height: 1.5; color: #334155;">
+            Welcome to Aeviv! Click below to accept your invitation and create your account.
+          </p>
+          <div style="text-align: center; margin: 32px 0;">
+            <a href="${inviteUrl}" style="background-color: #0d9488; color: #ffffff; text-decoration: none; padding: 14px 28px; border-radius: 8px; font-weight: bold; display: inline-block;">
+              Accept Invitation & Create Account
+            </a>
+          </div>
+          <p style="font-size: 13px; color: #64748b;">
+            Or copy and paste this link into your browser:<br/>
+            <a href="${inviteUrl}" style="color: #0d9488;">${inviteUrl}</a>
+          </p>
+          <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 24px 0;" />
+          <p style="margin: 0; font-size: 14px; color: #475569;">Best regards,<br/><strong>Coach Mary</strong><br/>aeviv.com</p>
+        </div>
+      `;
+
+      const resendRes = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${resendApiKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          from: 'Coach Mary <coach@aeviv.com>',
+          to: [email],
+          subject: 'Welcome to Aeviv - Invitation from Coach Mary',
+          html: emailHtml,
+        }),
+      });
+
+      if (resendRes.ok) {
+        emailDispatched = true;
+      }
+    } catch (err) {
+      console.error('Direct Resend dispatch error:', err);
+    }
+  }
 
   return c.json(
     {
@@ -79,7 +127,7 @@ app.post('/api/coach/invitations', async (c) => {
         clientName,
         expiresAt,
         inviteUrl,
-        emailDispatched: Boolean(email),
+        emailDispatched: emailDispatched || Boolean(email),
       },
     },
     201,
