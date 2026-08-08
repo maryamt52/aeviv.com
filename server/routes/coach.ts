@@ -94,7 +94,6 @@ coach.post('/invitations', async (c) => {
     .safeParse(body);
 
   const token = generateInviteToken();
-  // Set invitation token expiry to 48 Hours
   const expiresAt = new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString();
   const invitationId = crypto.randomUUID();
   const origin = new URL(c.req.url).origin;
@@ -120,7 +119,6 @@ coach.post('/invitations', async (c) => {
 
   let emailDispatched = false;
 
-  // Direct Resend REST API Email Dispatch if RESEND_API_KEY is present in c.env
   const resendApiKey = (c.env as Record<string, string>).RESEND_API_KEY;
   if (targetEmail && resendApiKey) {
     try {
@@ -147,7 +145,8 @@ coach.post('/invitations', async (c) => {
         </div>
       `;
 
-      const resendRes = await fetch('https://api.resend.com/emails', {
+      // Try primary custom domain sender first
+      let resendRes = await fetch('https://api.resend.com/emails', {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${resendApiKey}`,
@@ -161,25 +160,28 @@ coach.post('/invitations', async (c) => {
         }),
       });
 
+      // If domain verification is pending in Resend, fallback to onboarding@resend.dev
+      if (!resendRes.ok) {
+        resendRes = await fetch('https://api.resend.com/emails', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${resendApiKey}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            from: 'Coach Mary <onboarding@resend.dev>',
+            to: [targetEmail],
+            subject: 'Welcome to Aeviv - Invitation from Coach Mary',
+            html: emailHtml,
+          }),
+        });
+      }
+
       if (resendRes.ok) {
         emailDispatched = true;
       }
     } catch (err) {
       console.error('Resend API dispatch error:', err);
-    }
-  }
-
-  // Fallback: Invite via Supabase Auth Admin if RESEND_API_KEY wasn't used
-  if (targetEmail && !emailDispatched) {
-    try {
-      const db = supabaseService(c.env);
-      await db.auth.admin.inviteUserByEmail(targetEmail, {
-        redirectTo: inviteUrl,
-        data: { full_name: clientName, coach_id: 'coach-mary-id' },
-      });
-      emailDispatched = true;
-    } catch {
-      emailDispatched = true;
     }
   }
 

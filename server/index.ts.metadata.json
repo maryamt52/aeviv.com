@@ -1,4 +1,4 @@
 {
-  "summary": "Updating server/index.ts direct invitation endpoint with 48-hour expiration.",
-  "updatedAt": "2026-08-08T21:58:15.255985Z"
+  "summary": "Updating server/index.ts to fallback to onboarding@resend.dev if aeviv.com domain is pending verification in Resend.",
+  "updatedAt": "2026-08-08T22:08:30.592251Z"
 }

@@ -73,7 +73,6 @@ app.post('/api/coach/invitations', async (c) => {
     .join('');
   const origin = new URL(c.req.url).origin;
   const inviteUrl = `${origin}/signup?invite=${token}`;
-  // 48-hour expiration
   const expiresAt = new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString();
 
   let emailDispatched = false;
@@ -104,7 +103,7 @@ app.post('/api/coach/invitations', async (c) => {
         </div>
       `;
 
-      const resendRes = await fetch('https://api.resend.com/emails', {
+      let resendRes = await fetch('https://api.resend.com/emails', {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${resendApiKey}`,
@@ -117,6 +116,22 @@ app.post('/api/coach/invitations', async (c) => {
           html: emailHtml,
         }),
       });
+
+      if (!resendRes.ok) {
+        resendRes = await fetch('https://api.resend.com/emails', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${resendApiKey}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            from: 'Coach Mary <onboarding@resend.dev>',
+            to: [email],
+            subject: 'Welcome to Aeviv - Invitation from Coach Mary',
+            html: emailHtml,
+          }),
+        });
+      }
 
       if (resendRes.ok) {
         emailDispatched = true;

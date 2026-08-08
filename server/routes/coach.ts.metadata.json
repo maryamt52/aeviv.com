@@ -1,4 +1,4 @@
 {
-  "summary": "Updating invitation expiration in server/routes/coach.ts to 48 hours.",
-  "updatedAt": "2026-08-08T21:58:11.784300Z"
+  "summary": "Updating Resend email dispatch in server/routes/coach.ts and server/index.ts to fallback to onboarding@resend.dev if aeviv.com domain verification is pending in Resend.",
+  "updatedAt": "2026-08-08T22:08:27.753063Z"
 }
