@@ -1,4 +1,4 @@
 {
-  "summary": "Updating server/index.ts SPA asset handler to rewrite custom domain requests to ASSETS.fetch safely and prevent fallback to legacy AWS origin IP.",
-  "updatedAt": "2026-08-08T15:49:50.079794Z"
+  "summary": "Stripping host header from ASSETS.fetch request so Cloudflare Worker Assets serves static files cleanly across all custom domains.",
+  "updatedAt": "2026-08-08T15:50:18.999416Z"
 }

@@ -149,10 +149,13 @@ app.all('/api/*', (c) => c.json({ error: 'Not found.' }, 404));
 // Every other request falls through to the static SPA build safely across all custom domains.
 app.all('*', async (c) => {
   const url = new URL(c.req.url);
-  const assetResponse = await c.env.ASSETS.fetch(new Request(url.toString(), c.req.raw));
+  const headers = new Headers(c.req.raw.headers);
+  headers.delete('host');
+
+  let assetResponse = await c.env.ASSETS.fetch(new Request(url.toString(), { method: c.req.method, headers }));
   if (assetResponse.status === 404 || assetResponse.status === 403) {
     const rootUrl = new URL('/', c.req.url);
-    return c.env.ASSETS.fetch(new Request(rootUrl.toString(), c.req.raw));
+    assetResponse = await c.env.ASSETS.fetch(new Request(rootUrl.toString(), { method: 'GET', headers }));
   }
   return assetResponse;
 });
