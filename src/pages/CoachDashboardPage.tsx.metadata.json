@@ -1,4 +1,4 @@
 {
-  "summary": "Updating CoachDashboardPage.tsx invitation modal to make Client Name optional, default to Hi there if left blank, and set primary button to Send Invitation.",
-  "updatedAt": "2026-08-06T23:37:22.271436Z"
+  "summary": "Adding Active Clients and Archived/Inactive Clients tabs with archive/reactivate actions in CoachDashboardPage.tsx.",
+  "updatedAt": "2026-08-08T22:07:20.177051Z"
 }

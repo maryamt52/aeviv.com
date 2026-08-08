@@ -7,7 +7,7 @@ interface ClientItem {
   clientId: string;
   fullName: string;
   email: string;
-  status: string;
+  status: 'active' | 'archived' | 'invited';
   startedAt: string;
   programName?: string;
   intakeStatus?: 'Completed' | 'Pending Intake';
@@ -28,6 +28,8 @@ interface InviteResponse {
 export function CoachDashboardPage() {
   const { logout } = useAuth();
   const [activeTab, setActiveTab] = useState<'overview' | 'clients' | 'workouts' | 'nutrition' | 'messages'>('overview');
+  const [clientRosterSubTab, setClientRosterSubTab] = useState<'active' | 'archived'>('active');
+
   const [clients, setClients] = useState<ClientItem[]>([
     {
       relationshipId: 'demo-1',
@@ -51,6 +53,17 @@ export function CoachDashboardPage() {
       intakeStatus: 'Pending Intake',
       lastActive: 'Yesterday',
     },
+    {
+      relationshipId: 'demo-3',
+      clientId: 'client-3',
+      fullName: 'David Miller',
+      email: 'david.m@example.com',
+      status: 'archived',
+      startedAt: '2026-05-10',
+      programName: 'Phase 2: Posture Reset',
+      intakeStatus: 'Completed',
+      lastActive: 'Completed June 2026',
+    },
   ]);
 
   // Invite Modal State
@@ -71,6 +84,7 @@ export function CoachDashboardPage() {
           setClients(
             res.clients.map((c) => ({
               ...c,
+              status: c.status || 'active',
               programName: c.programName || 'Phase 1: Hypertrophy & Core',
               intakeStatus: c.intakeStatus || 'Completed',
               lastActive: c.lastActive || 'Today',
@@ -111,7 +125,7 @@ export function CoachDashboardPage() {
           clientId: res.invitation.id,
           fullName: displayName || 'Invited Client',
           email: inviteEmail.trim(),
-          status: 'invited',
+          status: 'active',
           startedAt: new Date().toISOString().split('T')[0],
           programName: 'Phase 1: Initial Assessment',
           intakeStatus: 'Pending Intake',
@@ -133,12 +147,28 @@ export function CoachDashboardPage() {
     }
   }
 
+  function handleArchiveClient(clientId: string) {
+    setClients((prev) =>
+      prev.map((c) => (c.clientId === clientId ? { ...c, status: 'archived' } : c))
+    );
+  }
+
+  function handleReactivateClient(clientId: string) {
+    setClients((prev) =>
+      prev.map((c) => (c.clientId === clientId ? { ...c, status: 'active' } : c))
+    );
+  }
+
   function handleCopy() {
     if (!generatedLink) return;
     navigator.clipboard.writeText(generatedLink);
     setCopied(true);
     setTimeout(() => setCopied(false), 3000);
   }
+
+  const activeClients = clients.filter((c) => c.status !== 'archived');
+  const archivedClients = clients.filter((c) => c.status === 'archived');
+  const displayedClients = clientRosterSubTab === 'active' ? activeClients : archivedClients;
 
   return (
     <div className="portal-container" style={{ display: 'flex', minHeight: '100vh', background: '#f8fafc' }}>
@@ -217,7 +247,7 @@ export function CoachDashboardPage() {
                 textAlign: 'left',
               }}
             >
-              👥 Client Roster
+              👥 Client Roster ({activeClients.length})
             </button>
 
             <button
@@ -317,7 +347,7 @@ export function CoachDashboardPage() {
           <div>
             <h1 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 800, color: '#0f172a' }}>
               {activeTab === 'overview' && 'Coach Command Center'}
-              {activeTab === 'clients' && 'Client Roster'}
+              {activeTab === 'clients' && 'Client Roster Management'}
               {activeTab === 'workouts' && 'Workout Program Architect'}
               {activeTab === 'nutrition' && 'Nutrition & Macro Allocator'}
               {activeTab === 'messages' && 'Client Communications'}
@@ -359,7 +389,7 @@ export function CoachDashboardPage() {
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '20px', marginBottom: '32px' }}>
             <div style={{ background: '#ffffff', padding: '20px', borderRadius: '12px', border: '1px solid #e2e8f0' }}>
               <span style={{ fontSize: '0.85rem', color: '#64748b', fontWeight: 600 }}>Active Clients</span>
-              <h2 style={{ margin: '8px 0 0', fontSize: '1.8rem', fontWeight: 800, color: '#0f172a' }}>{clients.length}</h2>
+              <h2 style={{ margin: '8px 0 0', fontSize: '1.8rem', fontWeight: 800, color: '#0f172a' }}>{activeClients.length}</h2>
             </div>
 
             <div style={{ background: '#ffffff', padding: '20px', borderRadius: '12px', border: '1px solid #e2e8f0' }}>
@@ -368,8 +398,8 @@ export function CoachDashboardPage() {
             </div>
 
             <div style={{ background: '#ffffff', padding: '20px', borderRadius: '12px', border: '1px solid #e2e8f0' }}>
-              <span style={{ fontSize: '0.85rem', color: '#64748b', fontWeight: 600 }}>Pending Intakes</span>
-              <h2 style={{ margin: '8px 0 0', fontSize: '1.8rem', fontWeight: 800, color: '#f59e0b' }}>1</h2>
+              <span style={{ fontSize: '0.85rem', color: '#64748b', fontWeight: 600 }}>Archived Clients</span>
+              <h2 style={{ margin: '8px 0 0', fontSize: '1.8rem', fontWeight: 800, color: '#64748b' }}>{archivedClients.length}</h2>
             </div>
 
             <div style={{ background: '#ffffff', padding: '20px', borderRadius: '12px', border: '1px solid #e2e8f0' }}>
@@ -378,10 +408,52 @@ export function CoachDashboardPage() {
             </div>
           </div>
 
-          {/* CLIENT ROSTER TABLE */}
+          {/* CLIENT ROSTER TABLE CARD WITH TABS */}
           <div style={{ background: '#ffffff', borderRadius: '12px', border: '1px solid #e2e8f0', overflow: 'hidden' }}>
             <div style={{ padding: '20px 24px', borderBottom: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 800, color: '#0f172a' }}>Active Client Roster</h3>
+              {/* SUB-TABS: ACTIVE vs ARCHIVED */}
+              <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
+                <button
+                  type="button"
+                  onClick={() => setClientRosterSubTab('active')}
+                  style={{
+                    background: clientRosterSubTab === 'active' ? '#0d9488' : '#f1f5f9',
+                    color: clientRosterSubTab === 'active' ? '#ffffff' : '#64748b',
+                    border: 'none',
+                    padding: '8px 18px',
+                    borderRadius: '20px',
+                    fontWeight: 700,
+                    fontSize: '0.9rem',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                  }}
+                >
+                  🟢 Active Clients ({activeClients.length})
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setClientRosterSubTab('archived')}
+                  style={{
+                    background: clientRosterSubTab === 'archived' ? '#0d9488' : '#f1f5f9',
+                    color: clientRosterSubTab === 'archived' ? '#ffffff' : '#64748b',
+                    border: 'none',
+                    padding: '8px 18px',
+                    borderRadius: '20px',
+                    fontWeight: 700,
+                    fontSize: '0.9rem',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                  }}
+                >
+                  📁 Archived / Inactive ({archivedClients.length})
+                </button>
+              </div>
+
               <button
                 type="button"
                 onClick={() => {
@@ -397,60 +469,115 @@ export function CoachDashboardPage() {
               </button>
             </div>
 
-            <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
-              <thead>
-                <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#64748b', fontSize: '0.85rem', textTransform: 'uppercase' }}>
-                  <th style={{ padding: '14px 24px' }}>Client Name</th>
-                  <th style={{ padding: '14px 24px' }}>Email Address</th>
-                  <th style={{ padding: '14px 24px' }}>Assigned Program</th>
-                  <th style={{ padding: '14px 24px' }}>Intake Status</th>
-                  <th style={{ padding: '14px 24px' }}>Last Activity</th>
-                  <th style={{ padding: '14px 24px', textAlign: 'right' }}>Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {clients.map((client) => (
-                  <tr key={client.clientId} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                    <td style={{ padding: '16px 24px', fontWeight: 700, color: '#0f172a' }}>{client.fullName}</td>
-                    <td style={{ padding: '16px 24px', color: '#64748b' }}>{client.email}</td>
-                    <td style={{ padding: '16px 24px', color: '#0f172a', fontWeight: 600 }}>{client.programName}</td>
-                    <td style={{ padding: '16px 24px' }}>
-                      <span
-                        style={{
-                          padding: '4px 10px',
-                          borderRadius: '20px',
-                          fontSize: '0.8rem',
-                          fontWeight: 700,
-                          background: client.intakeStatus === 'Completed' ? '#dcfce7' : '#fef3c7',
-                          color: client.intakeStatus === 'Completed' ? '#15803d' : '#b45309',
-                        }}
-                      >
-                        {client.intakeStatus}
-                      </span>
-                    </td>
-                    <td style={{ padding: '16px 24px', color: '#64748b', fontSize: '0.9rem' }}>{client.lastActive}</td>
-                    <td style={{ padding: '16px 24px', textAlign: 'right' }}>
-                      <button
-                        type="button"
-                        style={{
-                          background: '#f1f5f9',
-                          border: 'none',
-                          padding: '6px 14px',
-                          borderRadius: '6px',
-                          color: '#0f172a',
-                          fontWeight: 700,
-                          fontSize: '0.85rem',
-                          cursor: 'pointer',
-                          marginRight: '8px',
-                        }}
-                      >
-                        View Portal
-                      </button>
-                    </td>
+            {displayedClients.length === 0 ? (
+              <div style={{ padding: '48px', textAlign: 'center', color: '#64748b' }}>
+                <p style={{ margin: 0, fontSize: '1rem', fontWeight: 600 }}>
+                  {clientRosterSubTab === 'active'
+                    ? 'No active clients found.'
+                    : 'No archived or inactive clients.'}
+                </p>
+              </div>
+            ) : (
+              <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
+                <thead>
+                  <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#64748b', fontSize: '0.85rem', textTransform: 'uppercase' }}>
+                    <th style={{ padding: '14px 24px' }}>Client Name</th>
+                    <th style={{ padding: '14px 24px' }}>Email Address</th>
+                    <th style={{ padding: '14px 24px' }}>Assigned Program</th>
+                    <th style={{ padding: '14px 24px' }}>Status</th>
+                    <th style={{ padding: '14px 24px' }}>Last Activity</th>
+                    <th style={{ padding: '14px 24px', textAlign: 'right' }}>Actions</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {displayedClients.map((client) => (
+                    <tr key={client.clientId} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                      <td style={{ padding: '16px 24px', fontWeight: 700, color: '#0f172a' }}>{client.fullName}</td>
+                      <td style={{ padding: '16px 24px', color: '#64748b' }}>{client.email}</td>
+                      <td style={{ padding: '16px 24px', color: '#0f172a', fontWeight: 600 }}>{client.programName}</td>
+                      <td style={{ padding: '16px 24px' }}>
+                        <span
+                          style={{
+                            padding: '4px 10px',
+                            borderRadius: '20px',
+                            fontSize: '0.8rem',
+                            fontWeight: 700,
+                            background:
+                              client.status === 'archived'
+                                ? '#f1f5f9'
+                                : client.intakeStatus === 'Completed'
+                                ? '#dcfce7'
+                                : '#fef3c7',
+                            color:
+                              client.status === 'archived'
+                                ? '#64748b'
+                                : client.intakeStatus === 'Completed'
+                                ? '#15803d'
+                                : '#b45309',
+                          }}
+                        >
+                          {client.status === 'archived' ? 'Archived' : client.intakeStatus}
+                        </span>
+                      </td>
+                      <td style={{ padding: '16px 24px', color: '#64748b', fontSize: '0.9rem' }}>{client.lastActive}</td>
+                      <td style={{ padding: '16px 24px', textAlign: 'right' }}>
+                        <button
+                          type="button"
+                          style={{
+                            background: '#f1f5f9',
+                            border: 'none',
+                            padding: '6px 14px',
+                            borderRadius: '6px',
+                            color: '#0f172a',
+                            fontWeight: 700,
+                            fontSize: '0.85rem',
+                            cursor: 'pointer',
+                            marginRight: '8px',
+                          }}
+                        >
+                          View Portal
+                        </button>
+                        {client.status === 'active' || client.status === 'invited' ? (
+                          <button
+                            type="button"
+                            onClick={() => handleArchiveClient(client.clientId)}
+                            style={{
+                              background: '#fef2f2',
+                              border: '1px solid #fecaca',
+                              padding: '6px 12px',
+                              borderRadius: '6px',
+                              color: '#dc2626',
+                              fontWeight: 600,
+                              fontSize: '0.82rem',
+                              cursor: 'pointer',
+                            }}
+                          >
+                            Archive
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => handleReactivateClient(client.clientId)}
+                            style={{
+                              background: '#f0fdf4',
+                              border: '1px solid #bbf7d0',
+                              padding: '6px 12px',
+                              borderRadius: '6px',
+                              color: '#166534',
+                              fontWeight: 600,
+                              fontSize: '0.82rem',
+                              cursor: 'pointer',
+                            }}
+                          >
+                            Reactivate
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
           </div>
         </main>
       </div>
