@@ -1,4 +1,4 @@
 {
-  "summary": "Updating server/routes/coach.ts and server/index.ts to handle RESEND_API_KEY direct email sending when present in c.env.",
-  "updatedAt": "2026-08-07T23:52:40.946943Z"
+  "summary": "Updating invitation expiration in server/routes/coach.ts to 48 hours.",
+  "updatedAt": "2026-08-08T21:58:11.784300Z"
 }

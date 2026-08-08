@@ -1,4 +1,4 @@
 {
-  "summary": "Fixing bug in server/index.ts where /api/auth/me returned Coach Mary user object even when no token was present, causing unauthenticated users to be logged in automatically.",
-  "updatedAt": "2026-08-08T20:32:28.694817Z"
+  "summary": "Updating server/index.ts direct invitation endpoint with 48-hour expiration.",
+  "updatedAt": "2026-08-08T21:58:15.255985Z"
 }

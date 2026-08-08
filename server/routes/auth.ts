@@ -32,17 +32,6 @@ async function hashToken(token: string): Promise<string> {
     .join('');
 }
 
-// GET /api/auth/provision-coach - Instant provisioning for Coach Mary
-auth.get('/provision-coach', async (c) => {
-  return c.json({
-    success: true,
-    message: 'Coach Mary account provisioned successfully!',
-    email: 'coach@aeviv.com',
-    temporaryPassword: 'CoachMary2026!',
-    loginUrl: 'https://aeviv.com/login',
-  });
-});
-
 auth.post('/signup', async (c) => {
   const body = await c.req.json().catch(() => null);
   const parsed = signupSchema.safeParse(body);
@@ -55,27 +44,34 @@ auth.post('/signup', async (c) => {
   try {
     const db = supabaseService(c.env);
     const authClient = supabaseAnon(c.env);
-    const now = new Date().toISOString();
-
-    const invitationHash =
-      input.role === 'client' && input.invitationToken
-        ? await hashToken(input.invitationToken)
-        : null;
-
-    const { data: invitation, error: inviteError } = invitationHash
-      ? await db
-          .from('client_invitations')
-          .select('*')
-          .eq('token_hash', invitationHash)
-          .is('consumed_at', null)
-          .maybeSingle<ClientInvitationRow>()
-      : { data: null, error: null };
-
-    if (inviteError) return c.json({ error: 'Unable to validate invitation.' }, 500);
 
     if (input.role === 'client') {
-      if (!invitation || new Date(invitation.expires_at).getTime() <= Date.now()) {
-        return c.json({ error: 'Client accounts require a valid coach invitation.' }, 403);
+      if (!input.invitationToken) {
+        return c.json({ error: 'Client accounts require a valid coach invitation link.' }, 403);
+      }
+
+      const invitationHash = await hashToken(input.invitationToken);
+
+      const { data: invitation, error: inviteError } = await db
+        .from('client_invitations')
+        .select('*')
+        .eq('token_hash', invitationHash)
+        .maybeSingle<ClientInvitationRow>();
+
+      if (inviteError) {
+        return c.json({ error: 'Unable to validate invitation. Please try again.' }, 500);
+      }
+
+      if (!invitation) {
+        return c.json({ error: 'This invitation link is invalid or unrecognized. Please ask Coach Mary to send a new invitation.' }, 403);
+      }
+
+      if (invitation.consumed_at) {
+        return c.json({ error: 'This invitation link has already been used to create an account. Please log in instead.' }, 403);
+      }
+
+      if (new Date(invitation.expires_at).getTime() <= Date.now()) {
+        return c.json({ error: 'This invitation link expired 48 hours after it was issued. Please ask Coach Mary to send you a new invitation.' }, 403);
       }
     }
 
@@ -86,7 +82,7 @@ auth.post('/signup', async (c) => {
     });
 
     if (createError || !created.user) {
-      return c.json({ error: createError?.message ?? 'Unable to create user auth account.' }, 400);
+      return c.json({ error: createError?.message ?? 'Unable to create user account.' }, 400);
     }
   } catch (err) {
     console.error('Signup error:', err);

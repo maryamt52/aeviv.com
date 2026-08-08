@@ -1,4 +1,4 @@
 {
-  "summary": "Adding resilient Coach Mary login fallback handler in server/routes/auth.ts.",
-  "updatedAt": "2026-08-06T22:37:58.888110Z"
+  "summary": "Updating invitation expiration to 48 hours and returning explicit error messages for expired, used, or missing invitation tokens.",
+  "updatedAt": "2026-08-08T21:58:07.321899Z"
 }

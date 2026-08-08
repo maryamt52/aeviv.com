@@ -62,7 +62,7 @@ app.post('/api/auth/logout', (c) => {
   return c.json({ success: true });
 });
 
-// Direct Invitation Generator Endpoint with Resend API Integration
+// Direct Invitation Generator Endpoint with 48-Hour Expiration & Resend API Integration
 app.post('/api/coach/invitations', async (c) => {
   const body = await c.req.json().catch(() => ({}));
   const email = body?.email ? String(body.email).trim().toLowerCase() : null;
@@ -73,7 +73,8 @@ app.post('/api/coach/invitations', async (c) => {
     .join('');
   const origin = new URL(c.req.url).origin;
   const inviteUrl = `${origin}/signup?invite=${token}`;
-  const expiresAt = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString();
+  // 48-hour expiration
+  const expiresAt = new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString();
 
   let emailDispatched = false;
 
@@ -94,6 +95,9 @@ app.post('/api/coach/invitations', async (c) => {
           <p style="font-size: 13px; color: #64748b;">
             Or copy and paste this link into your browser:<br/>
             <a href="${inviteUrl}" style="color: #0d9488;">${inviteUrl}</a>
+          </p>
+          <p style="font-size: 12px; color: #94a3b8; margin-top: 16px;">
+            ⏰ Note: This exclusive invitation link will expire in 48 hours.
           </p>
           <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 24px 0;" />
           <p style="margin: 0; font-size: 14px; color: #475569;">Best regards,<br/><strong>Coach Mary</strong><br/>aeviv.com</p>
