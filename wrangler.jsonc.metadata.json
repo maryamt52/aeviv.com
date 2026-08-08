@@ -1,4 +1,4 @@
 {
-  "summary": "Updating wrangler.jsonc with explicit zone_name worker routes for aeviv.com and www.aeviv.com.",
-  "updatedAt": "2026-08-08T01:32:36.151725Z"
+  "summary": "Updating wrangler.jsonc routes to use wildcards *aeviv.com/* and *www.aeviv.com/* so all bare root requests are caught by Worker edge.",
+  "updatedAt": "2026-08-08T15:51:05.172030Z"
 }

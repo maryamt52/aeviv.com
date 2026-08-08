@@ -14,10 +14,8 @@
     "not_found_handling": "single-page-application"
   },
   "routes": [
-    { "pattern": "aeviv.com/*", "zone_name": "aeviv.com" },
-    { "pattern": "www.aeviv.com/*", "zone_name": "aeviv.com" },
-    { "pattern": "aeviv.com", "custom_domain": true },
-    { "pattern": "www.aeviv.com", "custom_domain": true }
+    { "pattern": "*aeviv.com/*", "zone_name": "aeviv.com" },
+    { "pattern": "*www.aeviv.com/*", "zone_name": "aeviv.com" }
   ],
   "vars": {
     "APP_ENV": "production"
