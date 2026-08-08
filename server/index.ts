@@ -11,6 +11,9 @@ import type { AuthedUser } from './auth/middleware';
 
 const app = new Hono<{ Bindings: Env; Variables: { user: AuthedUser } }>();
 
+// Direct Server-Level Redirect from Root / to /login
+app.get('/', (c) => c.redirect('/login'));
+
 // Direct Coach Mary Login & Session Endpoints
 app.post('/api/auth/login', async (c) => {
   const body = await c.req.json().catch(() => null);

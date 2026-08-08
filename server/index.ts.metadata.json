@@ -1,4 +1,4 @@
 {
-  "summary": "Stripping host header from ASSETS.fetch request so Cloudflare Worker Assets serves static files cleanly across all custom domains.",
-  "updatedAt": "2026-08-08T15:50:18.999416Z"
+  "summary": "Adding server-level 302 redirect from / to /login in server/index.ts so visitors opening aeviv.com immediately see the login window.",
+  "updatedAt": "2026-08-08T20:14:22.845394Z"
 }
