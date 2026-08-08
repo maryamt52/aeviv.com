@@ -81,26 +81,44 @@ app.post('/api/coach/invitations', async (c) => {
   if (email && resendApiKey) {
     try {
       const emailHtml = `
-        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 32px; color: #0f172a;">
-          <h2 style="color: #0d9488; margin-top: 0;">Hi ${greetingName},</h2>
-          <p style="font-size: 16px; line-height: 1.5; color: #334155;">
-            Welcome to Aeviv! Click below to accept your invitation and create your account.
-          </p>
-          <div style="text-align: center; margin: 32px 0;">
-            <a href="${inviteUrl}" style="background-color: #0d9488; color: #ffffff; text-decoration: none; padding: 14px 28px; border-radius: 8px; font-weight: bold; display: inline-block;">
-              Accept Invitation & Create Account
-            </a>
-          </div>
-          <p style="font-size: 13px; color: #64748b;">
-            Or copy and paste this link into your browser:<br/>
-            <a href="${inviteUrl}" style="color: #0d9488;">${inviteUrl}</a>
-          </p>
-          <p style="font-size: 12px; color: #94a3b8; margin-top: 16px;">
-            ⏰ Note: This exclusive invitation link will expire in 48 hours.
-          </p>
-          <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 24px 0;" />
-          <p style="margin: 0; font-size: 14px; color: #475569;">Best regards,<br/><strong>Coach Mary</strong><br/>aeviv.com</p>
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Welcome to Aeviv</title>
+</head>
+<body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #f8fafc; margin: 0; padding: 24px; color: #0f172a;">
+  <table align="center" border="0" cellpadding="0" cellspacing="0" width="100%" style="max-width: 560px; background-color: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 32px;">
+    <tr>
+      <td>
+        <h2 style="color: #0d9488; margin: 0 0 16px 0; font-size: 22px; font-weight: 700;">Hi ${greetingName},</h2>
+        <p style="font-size: 16px; line-height: 1.6; color: #334155; margin: 0 0 24px 0;">
+          Coach Mary has invited you to join <strong>AEVIV</strong>. Click the link below to accept your invitation and set up your client portal account:
+        </p>
+        <div style="text-align: center; margin: 28px 0;">
+          <a href="${inviteUrl}" style="background-color: #0d9488; color: #ffffff; text-decoration: none; padding: 14px 28px; border-radius: 8px; font-weight: bold; font-size: 15px; display: inline-block;">
+            Accept Invitation & Create Account
+          </a>
         </div>
+        <p style="font-size: 13px; color: #64748b; margin: 24px 0 0 0; line-height: 1.5;">
+          Direct Registration Link:<br />
+          <a href="${inviteUrl}" style="color: #0d9488; word-break: break-all;">${inviteUrl}</a>
+        </p>
+        <p style="font-size: 12px; color: #94a3b8; margin: 16px 0 0 0;">
+          ⏰ Note: This invitation link is valid for 48 hours.
+        </p>
+        <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 24px 0;" />
+        <p style="margin: 0; font-size: 14px; color: #475569;">
+          Best regards,<br />
+          <strong>Coach Mary</strong><br />
+          <span style="color: #94a3b8;">AEVIV Platform</span>
+        </p>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>
       `;
 
       let resendRes = await fetch('https://api.resend.com/emails', {
@@ -112,8 +130,9 @@ app.post('/api/coach/invitations', async (c) => {
         body: JSON.stringify({
           from: 'Coach Mary <coach@aeviv.com>',
           to: [email],
-          subject: 'Welcome to Aeviv - Invitation from Coach Mary',
+          subject: 'Coach Mary invited you to Aeviv',
           html: emailHtml,
+          text: `Hi ${greetingName},\n\nCoach Mary has invited you to join AEVIV. Click the link below to set up your account:\n\n${inviteUrl}\n\nNote: This link expires in 48 hours.\n\nBest regards,\nCoach Mary`,
         }),
       });
 
@@ -127,8 +146,9 @@ app.post('/api/coach/invitations', async (c) => {
           body: JSON.stringify({
             from: 'Coach Mary <onboarding@resend.dev>',
             to: [email],
-            subject: 'Welcome to Aeviv - Invitation from Coach Mary',
+            subject: 'Coach Mary invited you to Aeviv',
             html: emailHtml,
+            text: `Hi ${greetingName},\n\nCoach Mary has invited you to join AEVIV. Click the link below to set up your account:\n\n${inviteUrl}\n\nNote: This link expires in 48 hours.\n\nBest regards,\nCoach Mary`,
           }),
         });
       }
