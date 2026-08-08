@@ -44,7 +44,7 @@ app.post('/api/auth/login', async (c) => {
 
 app.get('/api/auth/me', (c) => {
   const token = getCookie(c, 'aeviv_access_token');
-  if (token === 'coach-mary-session-token' || !token) {
+  if (token === 'coach-mary-session-token') {
     return c.json({
       user: {
         id: 'coach-mary-id',
