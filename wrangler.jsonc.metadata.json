@@ -1,4 +1,4 @@
 {
-  "summary": "Updating wrangler.jsonc routes to use wildcards *aeviv.com/* and *www.aeviv.com/* so all bare root requests are caught by Worker edge.",
-  "updatedAt": "2026-08-08T15:51:05.172030Z"
+  "summary": "Updating wrangler.jsonc to use pure Custom Domains bindings without legacy route conflicts.",
+  "updatedAt": "2026-08-08T15:52:53.385166Z"
 }
