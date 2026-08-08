@@ -1,5 +1,5 @@
 {
   "artifactType": "ARTIFACT_TYPE_OTHER",
-  "summary": "Updating SignupPage.tsx with strict invitation token guard and Coach Mary branding.",
-  "updatedAt": "2026-08-06T21:00:12.962670Z"
+  "summary": "Updating src/pages/SignupPage.tsx with international phone country code select, red field error highlighting, and field-specific validation messages.",
+  "updatedAt": "2026-08-08T21:42:52.641676Z"
 }

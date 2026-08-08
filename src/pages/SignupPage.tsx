@@ -2,6 +2,27 @@ import { useState, type FormEvent } from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router';
 import { useAuth, ApiError } from '../auth/AuthContext';
 
+const COUNTRY_CODES = [
+  { code: '+1', country: '🇨🇦/🇺🇸 Canada & USA (+1)' },
+  { code: '+44', country: '🇬🇧 United Kingdom (+44)' },
+  { code: '+61', country: '🇦🇺 Australia (+61)' },
+  { code: '+49', country: '🇩🇪 Germany (+49)' },
+  { code: '+33', country: '🇫🇷 France (+33)' },
+  { code: '+34', country: '🇪🇸 Spain (+34)' },
+  { code: '+39', country: '🇮🇹 Italy (+39)' },
+  { code: '+81', country: '🇯🇵 Japan (+81)' },
+  { code: '+91', country: '🇮🇳 India (+91)' },
+  { code: '+971', country: '🇦🇪 UAE (+971)' },
+  { code: '+966', country: '🇸🇦 Saudi Arabia (+966)' },
+  { code: '+55', country: '🇧🇷 Brazil (+55)' },
+  { code: '+52', country: '🇲🇽 Mexico (+52)' },
+  { code: '+98', country: '🇮🇷 Iran (+98)' },
+  { code: '+27', country: '🇿🇦 South Africa (+27)' },
+  { code: '+86', country: '🇨🇳 China (+86)' },
+  { code: '+82', country: '🇰🇷 South Korea (+82)' },
+  { code: '+234', country: '🇳🇬 Nigeria (+234)' },
+];
+
 export function SignupPage() {
   const { signup, status, user } = useAuth();
   const [searchParams] = useSearchParams();
@@ -9,12 +30,15 @@ export function SignupPage() {
 
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
+  const [countryCode, setCountryCode] = useState('+1');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [privacyConsent, setPrivacyConsent] = useState(false);
+  
   const [error, setError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [verificationEmail, setVerificationEmail] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
@@ -31,33 +55,66 @@ export function SignupPage() {
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setError('');
+    const newFieldErrors: Record<string, string> = {};
 
     if (!invitationToken) {
       setError('Client registrations are strictly by invitation. Please use the personal link sent by Coach Mary.');
       return;
     }
-    if (firstName.trim().length < 2) {
-      setError('First name must be at least 2 characters.');
-      return;
+
+    if (!firstName.trim()) {
+      newFieldErrors.firstName = 'First name is required.';
+    } else if (firstName.trim().length < 2) {
+      newFieldErrors.firstName = 'First name must be at least 2 characters.';
     }
-    if (lastName.trim().length < 2) {
-      setError('Last name must be at least 2 characters.');
-      return;
+
+    if (!lastName.trim()) {
+      newFieldErrors.lastName = 'Last name is required.';
+    } else if (lastName.trim().length < 2) {
+      newFieldErrors.lastName = 'Last name must be at least 2 characters.';
     }
+
+    const cleanPhone = phone.replace(/\D/g, '');
     if (!phone.trim()) {
-      setError('Phone number is required for client registration.');
-      return;
+      newFieldErrors.phone = 'Phone number is required for client registration.';
+    } else if (cleanPhone.length < 7) {
+      newFieldErrors.phone = 'Please enter a valid phone number (at least 7 digits).';
     }
-    if (!isPasswordValid) {
-      setError('Password does not meet all security criteria.');
+
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!email.trim()) {
+      newFieldErrors.email = 'Email address is required.';
+    } else if (!emailRegex.test(email.trim())) {
+      newFieldErrors.email = 'Please enter a valid email address (e.g. name@domain.com).';
+    }
+
+    if (!password) {
+      newFieldErrors.password = 'Password is required.';
+    } else if (!isPasswordValid) {
+      newFieldErrors.password = 'Password must meet all 5 security criteria listed below.';
+    }
+
+    if (!termsAccepted) {
+      newFieldErrors.terms = 'You must agree to the Terms of Service to create an account.';
+    }
+
+    if (!privacyConsent) {
+      newFieldErrors.privacy = 'You must agree to the Privacy Policy to create an account.';
+    }
+
+    setFieldErrors(newFieldErrors);
+
+    if (Object.keys(newFieldErrors).length > 0) {
+      setError('Please fix the highlighted sections in red below before continuing.');
       return;
     }
 
     setSubmitting(true);
     try {
       const fullName = `${firstName.trim()} ${lastName.trim()}`;
+      const fullPhone = `${countryCode} ${phone.trim()}`;
       const result = await signup({
-        email,
+        email: email.trim(),
         password,
         fullName,
         role: 'client',
@@ -67,7 +124,7 @@ export function SignupPage() {
       });
       setVerificationEmail(result.email);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Unable to create account.');
+      setError(err instanceof ApiError ? err.message : 'Unable to create account. Please check your information.');
     } finally {
       setSubmitting(false);
     }
@@ -130,8 +187,13 @@ export function SignupPage() {
                 minLength={2}
                 placeholder="Jane"
                 value={firstName}
-                onChange={(e) => setFirstName(e.target.value)}
+                className={fieldErrors.firstName ? 'input-error' : ''}
+                onChange={(e) => {
+                  setFirstName(e.target.value);
+                  if (fieldErrors.firstName) setFieldErrors((prev) => ({ ...prev, firstName: '' }));
+                }}
               />
+              {fieldErrors.firstName && <span className="field-error-msg">{fieldErrors.firstName}</span>}
             </label>
 
             <label className="field">
@@ -141,20 +203,43 @@ export function SignupPage() {
                 minLength={2}
                 placeholder="Doe"
                 value={lastName}
-                onChange={(e) => setLastName(e.target.value)}
+                className={fieldErrors.lastName ? 'input-error' : ''}
+                onChange={(e) => {
+                  setLastName(e.target.value);
+                  if (fieldErrors.lastName) setFieldErrors((prev) => ({ ...prev, lastName: '' }));
+                }}
               />
+              {fieldErrors.lastName && <span className="field-error-msg">{fieldErrors.lastName}</span>}
             </label>
           </div>
 
           <label className="field">
             <span>Phone Number</span>
-            <input
-              type="tel"
-              required
-              placeholder="+1 (555) 000-0000"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-            />
+            <div className="phone-input-group">
+              <select
+                className={`phone-country-select ${fieldErrors.phone ? 'input-error' : ''}`}
+                value={countryCode}
+                onChange={(e) => setCountryCode(e.target.value)}
+              >
+                {COUNTRY_CODES.map((item) => (
+                  <option key={item.code} value={item.code}>
+                    {item.code} ({item.country.split(' ')[0]})
+                  </option>
+                ))}
+              </select>
+              <input
+                type="tel"
+                required
+                placeholder="(555) 000-0000"
+                value={phone}
+                className={fieldErrors.phone ? 'input-error' : ''}
+                onChange={(e) => {
+                  setPhone(e.target.value);
+                  if (fieldErrors.phone) setFieldErrors((prev) => ({ ...prev, phone: '' }));
+                }}
+              />
+            </div>
+            {fieldErrors.phone && <span className="field-error-msg">{fieldErrors.phone}</span>}
           </label>
 
           <label className="field">
@@ -165,8 +250,13 @@ export function SignupPage() {
               autoComplete="email"
               placeholder="you@domain.com"
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              className={fieldErrors.email ? 'input-error' : ''}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                if (fieldErrors.email) setFieldErrors((prev) => ({ ...prev, email: '' }));
+              }}
             />
+            {fieldErrors.email && <span className="field-error-msg">{fieldErrors.email}</span>}
           </label>
 
           <label className="field">
@@ -177,8 +267,13 @@ export function SignupPage() {
               autoComplete="new-password"
               placeholder="Create a strong password"
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              className={fieldErrors.password ? 'input-error' : ''}
+              onChange={(e) => {
+                setPassword(e.target.value);
+                if (fieldErrors.password) setFieldErrors((prev) => ({ ...prev, password: '' }));
+              }}
             />
+            {fieldErrors.password && <span className="field-error-msg">{fieldErrors.password}</span>}
           </label>
 
           {/* Password Criteria Checklist */}
@@ -200,25 +295,33 @@ export function SignupPage() {
             </div>
           </div>
 
-          <label className="checkbox-field">
+          <label className="checkbox-field" style={{ marginBottom: fieldErrors.terms ? '4px' : '16px' }}>
             <input
               type="checkbox"
               required
               checked={termsAccepted}
-              onChange={(e) => setTermsAccepted(e.target.checked)}
+              onChange={(e) => {
+                setTermsAccepted(e.target.checked);
+                if (fieldErrors.terms) setFieldErrors((prev) => ({ ...prev, terms: '' }));
+              }}
             />
             <span>I agree to the Terms of Service.</span>
           </label>
+          {fieldErrors.terms && <p className="field-error-msg" style={{ marginBottom: '16px' }}>{fieldErrors.terms}</p>}
 
-          <label className="checkbox-field">
+          <label className="checkbox-field" style={{ marginBottom: fieldErrors.privacy ? '4px' : '16px' }}>
             <input
               type="checkbox"
               required
               checked={privacyConsent}
-              onChange={(e) => setPrivacyConsent(e.target.checked)}
+              onChange={(e) => {
+                setPrivacyConsent(e.target.checked);
+                if (fieldErrors.privacy) setFieldErrors((prev) => ({ ...prev, privacy: '' }));
+              }}
             />
             <span>I agree to the Privacy Policy & data consent.</span>
           </label>
+          {fieldErrors.privacy && <p className="field-error-msg" style={{ marginBottom: '16px' }}>{fieldErrors.privacy}</p>}
 
           {error && (
             <p className="error-message" role="alert">

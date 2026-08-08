@@ -50,7 +50,7 @@ body {
 
 .auth-card {
   width: 100%;
-  max-width: 440px;
+  max-width: 460px;
   background: var(--bg-main);
   border: 1px solid var(--border-color);
   border-radius: var(--radius-lg);
@@ -117,6 +117,31 @@ body {
   outline: none;
   border-color: var(--border-focus);
   box-shadow: 0 0 0 3px rgba(13, 148, 136, 0.12);
+}
+
+/* Red Error Highlighting for Missing/Invalid Input */
+.field input.input-error, .field select.input-error {
+  border: 2px solid #ef4444 !important;
+  background-color: #fef2f2 !important;
+}
+
+.field-error-msg {
+  color: #ef4444;
+  font-size: 0.78rem;
+  font-weight: 700;
+  margin-top: 2px;
+}
+
+/* Country Phone Select Group */
+.phone-input-group {
+  display: flex;
+  gap: 8px;
+}
+
+.phone-country-select {
+  width: 110px !important;
+  padding: 11px 8px !important;
+  font-weight: 700;
 }
 
 /* Password Criteria Checklist */
