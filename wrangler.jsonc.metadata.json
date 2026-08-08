@@ -1,4 +1,4 @@
 {
-  "summary": "Setting wrangler.jsonc main entrypoint to server/index.ts.",
-  "updatedAt": "2026-08-06T22:38:55.523797Z"
+  "summary": "Updating wrangler.jsonc with explicit zone_name worker routes for aeviv.com and www.aeviv.com.",
+  "updatedAt": "2026-08-08T01:32:36.151725Z"
 }
