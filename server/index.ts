@@ -146,7 +146,15 @@ app.get('/api/health', (c) => c.json({ ok: true, env: c.env.APP_ENV }));
 // Anything under /api that didn't match above is a real 404, not the SPA shell.
 app.all('/api/*', (c) => c.json({ error: 'Not found.' }, 404));
 
-// Every other request falls through to the static SPA build.
-app.all('*', (c) => c.env.ASSETS.fetch(c.req.raw));
+// Every other request falls through to the static SPA build safely across all custom domains.
+app.all('*', async (c) => {
+  const url = new URL(c.req.url);
+  const assetResponse = await c.env.ASSETS.fetch(new Request(url.toString(), c.req.raw));
+  if (assetResponse.status === 404 || assetResponse.status === 403) {
+    const rootUrl = new URL('/', c.req.url);
+    return c.env.ASSETS.fetch(new Request(rootUrl.toString(), c.req.raw));
+  }
+  return assetResponse;
+});
 
 export default app;

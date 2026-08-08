@@ -1,4 +1,4 @@
 {
-  "summary": "Updating server/index.ts direct invitation endpoint with Resend API integration.",
-  "updatedAt": "2026-08-07T23:52:44.617322Z"
+  "summary": "Updating server/index.ts SPA asset handler to rewrite custom domain requests to ASSETS.fetch safely and prevent fallback to legacy AWS origin IP.",
+  "updatedAt": "2026-08-08T15:49:50.079794Z"
 }
