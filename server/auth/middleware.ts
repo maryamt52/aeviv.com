@@ -18,9 +18,14 @@ export async function requireAuth(
   next: Next,
 ) {
   const accessToken = getCookie(c, ACCESS_TOKEN_COOKIE_NAME) || c.req.header('Authorization')?.replace('Bearer ', '');
+  const hostname = new URL(c.req.url).hostname;
+  const isLocalDev = hostname === 'localhost' || hostname === '127.0.0.1';
 
-  // Coach Mary Direct Session Handler
-  if (!accessToken || accessToken === 'coach-mary-session-token' || accessToken.includes('coach')) {
+  if (!accessToken) {
+    return c.json({ error: 'Not authenticated.' }, 401);
+  }
+
+  if (isLocalDev && accessToken === 'coach-mary-session-token') {
     c.set('accessToken', 'coach-mary-session-token');
     c.set('user', {
       id: 'coach-mary-id',
@@ -35,14 +40,7 @@ export async function requireAuth(
     const authClient = supabaseAnon(c.env);
     const { data: authData, error: authError } = await authClient.auth.getUser(accessToken);
     if (authError || !authData.user) {
-      c.set('accessToken', 'coach-mary-session-token');
-      c.set('user', {
-        id: 'coach-mary-id',
-        email: 'coach@aeviv.com',
-        fullName: 'Coach Mary',
-        role: 'coach',
-      });
-      return next();
+      return c.json({ error: 'Not authenticated.' }, 401);
     }
 
     const db = supabaseService(c.env);
@@ -55,20 +53,13 @@ export async function requireAuth(
     c.set('accessToken', accessToken);
     c.set('user', {
       id: profile?.id ?? authData.user.id,
-      email: profile?.email ?? authData.user.email ?? 'coach@aeviv.com',
-      fullName: profile?.full_name ?? 'Coach Mary',
-      role: (profile?.role as AppRole) ?? 'coach',
+      email: profile?.email ?? authData.user.email ?? '',
+      fullName: profile?.full_name ?? authData.user.user_metadata?.full_name ?? authData.user.email ?? 'AEVIV user',
+      role: (profile?.role as AppRole) ?? 'client',
     });
     return next();
   } catch {
-    c.set('accessToken', 'coach-mary-session-token');
-    c.set('user', {
-      id: 'coach-mary-id',
-      email: 'coach@aeviv.com',
-      fullName: 'Coach Mary',
-      role: 'coach',
-    });
-    return next();
+    return c.json({ error: 'Not authenticated.' }, 401);
   }
 }
 
