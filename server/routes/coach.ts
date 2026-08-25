@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { supabaseService } from '../db/supabase';
+import { generateInviteToken, hashToken } from '../auth/tokens';
 import type { Env } from '../types';
 import type { AuthedUser } from '../auth/middleware';
 
@@ -77,13 +78,6 @@ coach.get('/clients', async (c) => {
   }
 });
 
-function generateInviteToken(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(12));
-  return Array.from(bytes)
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
-}
-
 coach.post('/invitations', async (c) => {
   const body = await c.req.json().catch(() => ({}));
   const parsed = z
@@ -109,7 +103,7 @@ coach.post('/invitations', async (c) => {
       id: invitationId,
       coach_id: coachId,
       email: targetEmail,
-      token_hash: token,
+      token_hash: await hashToken(token),
       expires_at: expiresAt,
       created_at: new Date().toISOString(),
     });
@@ -119,7 +113,7 @@ coach.post('/invitations', async (c) => {
 
   let emailDispatched = false;
 
-  const resendApiKey = (c.env as Record<string, string>).RESEND_API_KEY;
+  const resendApiKey = c.env.RESEND_API_KEY;
   if (targetEmail && resendApiKey) {
     try {
       const emailHtml = `
